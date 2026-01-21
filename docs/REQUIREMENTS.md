@@ -1,0 +1,84 @@
+# [Voice Engine PoC]
+
+ - Requirements
+    - - 5. ユーザー管理 & 検証フロー (User Management)
+        - - cockpit_flow
+            - - enrollment
+                - - portability: ここで作成した声紋データがAPI経由で正しく保存・取得できるかを検証
+                - - ui: 新規ユーザーの声紋登録画面
+            - - selection
+                - - ui: 検証開始前に、検証用ユーザーIDを選択（APIへ通知）
+        - - database
+            - - columns: id, voice_profile_blob (Base64)
+            - - table: user_profiles
+    - - 6. 記憶システム (Implicit Memory)
+        - - check_point: Webブラウザを閉じても、サーバー側で正しく記憶が生成・保存されているかDBを確認する
+        - - flow
+            - - step_3: Supabase `user_memories` テーブルを更新
+            - - step_2: Server (Edge Functions) がログを解析しFactを抽出
+            - - step_1: VAPI Server -> `POST /api/webhooks/call-ended` (Next.js)
+        - - trigger: 会話セッション終了 (Call Ended)
+        - - verification_target: サーバー側の記憶抽出ロジック
+    - - 7. ツール実行 (Function Calling)
+        - - client_side_bridge
+            - - tools
+                - - camera_action
+                    - - role: サーバーからの `capture_image` 指示を受け、Webカメラの映像を送り返せるか（API疎通）確認
+        - - server_side_tools (Verification Target)
+            - - list
+                - - map_action (Geocoding)
+                - - memo_action (Explicit Memo Save)
+                - - docs_action (Google Docs)
+                - - calendar_action (Google Calendar)
+    - - 8. エンジニアへの申し送り
+        - - strict_rule: "Web固有のハック（スリープ対策等）に工数を使わず、APIの疎通確認に集中すること"
+        - - priority
+            - - Low: UIデザイン（開発者用管理画面レベルでOK）
+            - - High: シミュレータ機能によるバックエンドロジックの網羅的テスト
+            - - High: サーバーサイドロジック（API, DB, Webhook）の完成度
+    - - 9. マルチモーダル実装 (Vision
+Logic)
+        - 画像をBase64テキスト化し、VAPI経由でGPT-4oへ転送する
+    - - 4. シミュレーション & デバッグUI (Simulation Tools)
+        - - purpose: 実機（GPS/Push通知）がない環境で、サーバー側のトリガーロジックをテストする
+        - - tools
+            - - location_simulator
+                - - ui: 緯度経度または地名（例: "東京駅"）を入力するテキストボックス
+                - - action: 入力値をAPIへ送信 -> サーバー側でジオフェンス判定 -> AIから「東京駅に着きましたね」と発話が来るか検証
+            - - notification_simulator
+                - - ui: テキスト入力欄（例: "新着メッセージあり"）と送信ボタン
+                - - action: 入力値をAPIへ送信 -> サーバー側でTTS生成 -> クライアントで割り込み音声が再生されるか検証
+        - 会話ログを表示しているクライアントと同じ画面に実装
+    - - 3. クライアント実装要件 (Audio & Interaction)
+        - - execution_environment
+            - - status: Browser Foreground
+            - - note: ブラウザを表示した状態で検証するため、Web特有のハック（黒画面/WakeLock）は実装しない
+        - - audio_gating (Interaction Logic)
+            - - tool: Picovoice (Wasm)
+            - - purpose: 「ウェイクワード」や「声紋認証」がAPIと正しく連携するか（ID切替等）のロジック検証
+            - - modes
+                - - mode_a_wakeword
+                    - - trigger: Porcupine
+                    - - action: 検知時のみVAPIへ音声を流すゲート処理の確認
+                - - mode_b_gating
+                    - - trigger: Eagle
+                    - - action: 声紋一致判定の精度およびゲート処理の確認
+        - 会話ログ (Transcript & History)
+    - - 2. コア音声エンジン (Voice Pipeline)
+        - - orchestrator: VAPI.ai
+        - - model: gpt-4o (Multimodal/Vision Enabled)
+        - - connection_flow
+            - - step_1: Client -> Next.js API (`POST /api/session`)
+            - - step_2: API -> Supabase (`Fetch Fact List & Voice Settings`)
+            - - step_3: API -> VAPI (`Issue Token with System Prompt Injection`)
+            - - step_4: Client <- VAPI (`Connect using Token`)
+        - - benefit: API経由で設定を注入するため、クライアントが変わってもサーバー側の人格・記憶は不変
+    - - 1. アーキテクチャ基本方針 (Design Philosophy)
+        - - concept: Client is Thin, Server is Fat
+        - - roles
+            - - client_web_poc (Debug Console)
+                - - 役割: サーバーへ音声/模擬データを送り、サーバーからのレスポンス（発話・ツール実行）を確認する
+                - - 前提: 検証時はブラウザを常時表示（Foreground）して利用する（スリープ対策実装不要）
+            - - server_api (Core Logic)
+                - - 役割: 脳みそ（記憶、判断、ツール実行）の完全集約
+                - - 必須要件: ネイティブアプリ移行時は、このAPIサーバーを修正なしで利用できる設計とする
