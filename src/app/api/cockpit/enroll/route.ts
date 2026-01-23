@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createUserProfile, isSupabaseConfigured } from '@/app/lib/supabase';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
+import { isValidString } from '@/app/lib/validation';
 
 /**
  * POST /api/cockpit/enroll
@@ -11,9 +12,9 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { name, voiceProfileBlob } = body;
 
-    if (!name) {
+    if (!isValidString(name, 1, 100)) {
       return NextResponse.json(
-        createErrorResponse(ErrorCodes.INVALID_REQUEST, 'name is required'),
+        createErrorResponse(ErrorCodes.INVALID_REQUEST, 'name must be 1-100 characters'),
         { status: 400 }
       );
     }

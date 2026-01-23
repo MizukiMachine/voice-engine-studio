@@ -8,6 +8,7 @@ import {
 } from '@/app/lib/supabase';
 import { createVapiSession, isVapiConfigured, VapiError } from '@/app/lib/vapi';
 import { ApiError, ErrorCodes, createErrorResponse } from '@/app/lib/errors';
+import { isValidUUID } from '@/app/lib/validation';
 
 /**
  * POST /api/session
@@ -21,9 +22,9 @@ export async function POST(request: NextRequest) {
     const { userId } = body;
 
     // Validate request
-    if (!userId) {
+    if (!userId || !isValidUUID(userId)) {
       return NextResponse.json(
-        createErrorResponse(ErrorCodes.INVALID_REQUEST, 'userId is required'),
+        createErrorResponse(ErrorCodes.INVALID_REQUEST, 'userId must be a valid UUID'),
         { status: 400 }
       );
     }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sendMessageToSession, isVapiConfigured, VapiError } from '@/app/lib/vapi';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
+import { isValidCoordinates } from '@/app/lib/validation';
 
 /**
  * POST /api/simulate/location
@@ -19,9 +20,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (latitude === undefined || longitude === undefined) {
+    const coordsValidation = isValidCoordinates(latitude, longitude);
+    if (!coordsValidation.valid) {
       return NextResponse.json(
-        createErrorResponse(ErrorCodes.INVALID_REQUEST, 'latitude and longitude are required'),
+        createErrorResponse(ErrorCodes.INVALID_REQUEST, coordsValidation.error),
         { status: 400 }
       );
     }

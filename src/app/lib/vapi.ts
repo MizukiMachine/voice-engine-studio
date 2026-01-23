@@ -30,7 +30,7 @@ export class VapiError extends Error {
  * Check if VAPI is configured
  */
 export function isVapiConfigured(): boolean {
-  const publicKey = process.env.VAPI_PUBLIC_KEY;
+  const publicKey = process.env.NEXT_PUBLIC_VAPI_PUBLIC_KEY;
   const assistantId = process.env.VAPI_ASSISTANT_ID;
   return !!(publicKey && assistantId);
 }
@@ -39,11 +39,11 @@ export function isVapiConfigured(): boolean {
  * Get VAPI configuration for web calls (uses public key)
  */
 function getVapiWebConfig() {
-  const publicKey = process.env.VAPI_PUBLIC_KEY;
+  const publicKey = process.env.NEXT_PUBLIC_VAPI_PUBLIC_KEY;
   const assistantId = process.env.VAPI_ASSISTANT_ID;
 
   if (!publicKey) {
-    throw new VapiError('VAPI_PUBLIC_KEY is not configured', 500);
+    throw new VapiError('NEXT_PUBLIC_VAPI_PUBLIC_KEY is not configured', 500);
   }
   if (!assistantId) {
     throw new VapiError('VAPI_ASSISTANT_ID is not configured', 500);

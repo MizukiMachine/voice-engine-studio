@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
+import { isValidCoordinates } from '@/app/lib/validation';
 
 const GEOCODING_API_URL = 'https://maps.googleapis.com/maps/api/geocode/json';
 const PLACES_API_URL = 'https://maps.googleapis.com/maps/api/place/nearbysearch/json';
@@ -71,13 +72,14 @@ export async function POST(request: NextRequest) {
     const { action, latitude, longitude } = args;
 
     // Validate coordinates
-    if (latitude === undefined || longitude === undefined) {
+    const coordsValidation = isValidCoordinates(latitude, longitude);
+    if (!coordsValidation.valid) {
       return NextResponse.json({
         results: [{
           toolCallId: toolCall.id,
           result: JSON.stringify({
             success: false,
-            error: 'latitude and longitude are required',
+            error: coordsValidation.error,
           }),
         }],
       });

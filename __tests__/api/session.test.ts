@@ -31,7 +31,7 @@ describe('POST /api/session', () => {
   describe('Success cases', () => {
     it('should create session for valid user', async () => {
       // Arrange
-      const userId = 'test-user-id';
+      const userId = '550e8400-e29b-41d4-a716-446655440000';
       const mockProfile: supabase.UserProfile = {
         id: userId,
         name: 'テストユーザー',
@@ -70,7 +70,7 @@ describe('POST /api/session', () => {
     });
 
     it('should create session without memories', async () => {
-      const userId = 'test-user-id';
+      const userId = '550e8400-e29b-41d4-a716-446655440000';
       const mockProfile: supabase.UserProfile = {
         id: userId,
         name: 'テストユーザー',
@@ -108,7 +108,7 @@ describe('POST /api/session', () => {
     it('should return 404 when user not found', async () => {
       mockedSupabase.getUserProfile.mockResolvedValue(null);
 
-      const request = createMockRequest('POST', { userId: 'non-existent-user' });
+      const request = createMockRequest('POST', { userId: '660e8400-e29b-41d4-a716-446655440000' });
 
       const response = await POST(request);
       const body = await parseResponse<{ error: { code: string; message: string } }>(response);
@@ -122,7 +122,7 @@ describe('POST /api/session', () => {
     it('should return 500 when Supabase is not configured', async () => {
       mockedSupabase.isSupabaseConfigured.mockReturnValue(false);
 
-      const request = createMockRequest('POST', { userId: 'test-user' });
+      const request = createMockRequest('POST', { userId: '770e8400-e29b-41d4-a716-446655440000' });
 
       const response = await POST(request);
       const body = await parseResponse<{ error: { code: string; message: string } }>(response);
@@ -134,7 +134,7 @@ describe('POST /api/session', () => {
     it('should return 500 when VAPI is not configured', async () => {
       mockedVapi.isVapiConfigured.mockReturnValue(false);
 
-      const request = createMockRequest('POST', { userId: 'test-user' });
+      const request = createMockRequest('POST', { userId: '770e8400-e29b-41d4-a716-446655440000' });
 
       const response = await POST(request);
       const body = await parseResponse<{ error: { code: string; message: string } }>(response);
@@ -144,7 +144,7 @@ describe('POST /api/session', () => {
     });
 
     it('should return 502 when VAPI API fails', async () => {
-      const userId = 'test-user-id';
+      const userId = '550e8400-e29b-41d4-a716-446655440000';
       const mockProfile: supabase.UserProfile = {
         id: userId,
         name: 'テストユーザー',

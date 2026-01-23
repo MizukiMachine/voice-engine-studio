@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { createHmac } from 'crypto';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
+import { isValidUUID } from '@/app/lib/validation';
 
 /**
  * VAPI Webhook payload for call-ended event
  */
 interface VapiCallEndedPayload {
-  type: 'call-ended';
+  type: string;
   call: {
     id: string;
     status: string;
@@ -22,13 +24,71 @@ interface VapiCallEndedPayload {
 }
 
 /**
+ * Verify VAPI webhook signature
+ */
+function verifyWebhookSignature(
+  body: string,
+  signature: string | null,
+  secret: string | undefined
+): boolean {
+  // Skip verification if secret is not configured (development mode)
+  if (!secret) {
+    console.warn('VAPI_WEBHOOK_SECRET not configured - skipping signature verification');
+    return true;
+  }
+
+  if (!signature) {
+    return false;
+  }
+
+  const expectedSignature = createHmac('sha256', secret)
+    .update(body)
+    .digest('hex');
+
+  // Timing-safe comparison
+  if (signature.length !== expectedSignature.length) {
+    return false;
+  }
+
+  let mismatch = 0;
+  for (let i = 0; i < signature.length; i++) {
+    mismatch |= signature.charCodeAt(i) ^ expectedSignature.charCodeAt(i);
+  }
+  return mismatch === 0;
+}
+
+/**
  * POST /api/webhooks/call-ended
  * Receives VAPI webhook when a call ends
  * Extracts facts from transcript and saves to database
  */
 export async function POST(request: NextRequest) {
   try {
-    const payload: VapiCallEndedPayload = await request.json();
+    // Get raw body for signature verification
+    const rawBody = await request.text();
+
+    // Verify webhook signature
+    const signature = request.headers.get('x-vapi-signature');
+    const webhookSecret = process.env.VAPI_WEBHOOK_SECRET;
+
+    if (!verifyWebhookSignature(rawBody, signature, webhookSecret)) {
+      console.warn('Webhook signature verification failed');
+      return NextResponse.json(
+        createErrorResponse(ErrorCodes.UNAUTHORIZED, 'Invalid webhook signature'),
+        { status: 401 }
+      );
+    }
+
+    // Parse JSON after signature verification
+    let payload: VapiCallEndedPayload;
+    try {
+      payload = JSON.parse(rawBody);
+    } catch {
+      return NextResponse.json(
+        createErrorResponse(ErrorCodes.INVALID_REQUEST, 'Invalid JSON body'),
+        { status: 400 }
+      );
+    }
 
     // Validate webhook type
     if (payload.type !== 'call-ended') {
@@ -45,6 +105,14 @@ export async function POST(request: NextRequest) {
       console.warn('Webhook received without userId in metadata:', call.id);
       return NextResponse.json(
         { success: true, message: 'Skipped: no userId in metadata' }
+      );
+    }
+
+    // Validate userId format
+    if (!isValidUUID(userId)) {
+      console.warn('Webhook received with invalid userId format:', userId);
+      return NextResponse.json(
+        { success: true, message: 'Skipped: invalid userId format' }
       );
     }
 

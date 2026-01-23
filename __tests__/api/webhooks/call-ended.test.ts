@@ -27,7 +27,7 @@ describe('POST /api/webhooks/call-ended', () => {
           status: 'ended',
           transcript: 'User: 私はコーヒーが好きです。\nAssistant: コーヒーがお好きなんですね。',
           metadata: {
-            userId: 'user-123',
+            userId: '550e8400-e29b-41d4-a716-446655440000',
             userName: 'テストユーザー',
           },
         },
@@ -56,7 +56,7 @@ describe('POST /api/webhooks/call-ended', () => {
             { role: 'assistant', content: 'こんにちは！' },
           ],
           metadata: {
-            userId: 'user-123',
+            userId: '550e8400-e29b-41d4-a716-446655440000',
           },
         },
       };
@@ -82,7 +82,7 @@ describe('POST /api/webhooks/call-ended', () => {
           status: 'ended',
           transcript: '',
           metadata: {
-            userId: 'user-123',
+            userId: '550e8400-e29b-41d4-a716-446655440000',
           },
         },
       };
@@ -154,7 +154,7 @@ describe('POST /api/webhooks/call-ended', () => {
           status: 'ended',
           transcript: 'Some transcript',
           metadata: {
-            userId: 'user-123',
+            userId: '550e8400-e29b-41d4-a716-446655440000',
           },
         },
       };
