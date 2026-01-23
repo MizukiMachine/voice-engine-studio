@@ -43,3 +43,40 @@ export function assertErrorResponse(
   expect(body.error).toHaveProperty('code', expectedCode);
   expect(body.error).toHaveProperty('message');
 }
+
+/**
+ * Create a VAPI tool call request body
+ */
+export function createVapiToolRequest(
+  toolCallId: string,
+  functionName: string,
+  args: Record<string, unknown>
+): Record<string, unknown> {
+  return {
+    message: {
+      toolCallList: [
+        {
+          id: toolCallId,
+          function: {
+            name: functionName,
+            arguments: args,
+          },
+        },
+      ],
+    },
+  };
+}
+
+/**
+ * Parse VAPI tool response
+ */
+export function parseVapiToolResponse(body: {
+  results?: Array<{ toolCallId: string; result: string }>;
+}): { toolCallId: string; result: unknown } | null {
+  const result = body.results?.[0];
+  if (!result) return null;
+  return {
+    toolCallId: result.toolCallId,
+    result: JSON.parse(result.result),
+  };
+}
