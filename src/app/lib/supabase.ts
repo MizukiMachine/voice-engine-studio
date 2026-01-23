@@ -1,46 +1,61 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
-// Environment variables
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+// Lazy-initialized clients
+let _supabase: SupabaseClient | null = null;
+let _supabaseAdmin: SupabaseClient | null = null;
 
-// Validate environment variables
-if (!supabaseUrl) {
-  throw new Error('Missing NEXT_PUBLIC_SUPABASE_URL environment variable');
+/**
+ * Get Supabase client for client-side operations (respects RLS)
+ * Use this in React components and client-side code
+ */
+export function getSupabase(): SupabaseClient | null {
+  if (_supabase) return _supabase;
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!url || !anonKey) return null;
+
+  _supabase = createClient(url, anonKey);
+  return _supabase;
 }
 
 /**
- * Supabase client for client-side operations (respects RLS)
- * Use this in React components and client-side code
- */
-export const supabase = supabaseAnonKey
-  ? createClient(supabaseUrl, supabaseAnonKey)
-  : null;
-
-/**
- * Supabase admin client for server-side operations (bypasses RLS)
+ * Get Supabase admin client for server-side operations (bypasses RLS)
  * Use this ONLY in API routes and server-side code
  * WARNING: This client has full access to the database
+ * Throws error if not configured
  */
-export const supabaseAdmin = supabaseServiceKey
-  ? createClient(supabaseUrl, supabaseServiceKey, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    })
-  : null;
+export function getSupabaseAdmin(): SupabaseClient {
+  if (_supabaseAdmin) return _supabaseAdmin;
 
-/**
- * Get Supabase client for server-side operations
- * Throws error if service role key is not configured
- */
-export function getSupabaseAdmin() {
-  if (!supabaseAdmin) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!url) {
+    throw new Error('NEXT_PUBLIC_SUPABASE_URL is not configured');
+  }
+  if (!serviceKey) {
     throw new Error('SUPABASE_SERVICE_ROLE_KEY is not configured');
   }
-  return supabaseAdmin;
+
+  _supabaseAdmin = createClient(url, serviceKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
+  return _supabaseAdmin;
+}
+
+/**
+ * Check if Supabase is configured
+ */
+export function isSupabaseConfigured(): boolean {
+  return !!(
+    process.env.NEXT_PUBLIC_SUPABASE_URL &&
+    process.env.SUPABASE_SERVICE_ROLE_KEY
+  );
 }
 
 /**

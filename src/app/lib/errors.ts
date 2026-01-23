@@ -16,9 +16,24 @@ export class ApiError extends Error {
  * Common error codes
  */
 export const ErrorCodes = {
-  USER_NOT_FOUND: 'USER_NOT_FOUND',
   INVALID_REQUEST: 'INVALID_REQUEST',
+  USER_NOT_FOUND: 'USER_NOT_FOUND',
+  SESSION_NOT_FOUND: 'SESSION_NOT_FOUND',
   UNAUTHORIZED: 'UNAUTHORIZED',
+  VAPI_ERROR: 'VAPI_ERROR',
+  SUPABASE_ERROR: 'SUPABASE_ERROR',
+  GOOGLE_API_ERROR: 'GOOGLE_API_ERROR',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
-  EXTERNAL_API_ERROR: 'EXTERNAL_API_ERROR',
 } as const;
+
+/**
+ * Create error response object
+ */
+export function createErrorResponse(code: string, message: string) {
+  return {
+    error: {
+      code,
+      message,
+    },
+  };
+}
