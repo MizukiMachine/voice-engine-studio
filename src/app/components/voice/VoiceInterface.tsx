@@ -205,99 +205,101 @@ export default function VoiceInterface({
         Voice Interface
       </h2>
 
-      {!user ? (
-        <div className="rounded bg-yellow-100 p-3 text-sm text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400">
-          Select a user from Cockpit to start
+      <div className="space-y-4">
+        {/* Voice Mode Selector - Always visible */}
+        <div className="rounded bg-zinc-50 p-3 dark:bg-zinc-800/50">
+          <VoiceModeSelector
+            currentMode={voiceMode}
+            onModeChange={handleModeChange}
+            showDescription={false}
+            className="mb-2"
+          />
+          <div className="text-xs text-zinc-500 dark:text-zinc-400">
+            Current: <VoiceModeBadge mode={voiceMode} />
+          </div>
         </div>
-      ) : (
-        <div className="space-y-4">
-          {/* User Info */}
+
+        {/* User Info - Only show when user is selected */}
+        {user ? (
           <div className="rounded bg-zinc-100 p-3 dark:bg-zinc-800">
             <div className="text-sm text-zinc-500">Current User</div>
             <div className="font-medium text-zinc-900 dark:text-zinc-100">
               {user.name}
             </div>
           </div>
-
-          {/* Voice Mode Selector */}
-          <div className="rounded bg-zinc-50 p-3 dark:bg-zinc-800/50">
-            <VoiceModeSelector
-              currentMode={voiceMode}
-              onModeChange={handleModeChange}
-              showDescription={false}
-              className="mb-2"
-            />
-            <div className="text-xs text-zinc-500 dark:text-zinc-400">
-              Current: <VoiceModeBadge mode={voiceMode} />
-            </div>
+        ) : (
+          <div className="rounded bg-yellow-100 p-3 text-sm text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400">
+            Select a user from Cockpit to start voice session
           </div>
+        )}
 
-          {/* Error */}
-          {error && (
-            <div className="rounded bg-red-100 p-2 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-400">
-              {error}
-            </div>
-          )}
+        {/* Error */}
+        {error && (
+          <div className="rounded bg-red-100 p-2 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-400">
+            {error}
+          </div>
+        )}
 
-          {/* Controls */}
-          <div className="flex gap-2">
-            {!isActive ? (
+        {/* Controls */}
+        <div className="flex gap-2">
+          {!isActive ? (
+            <button
+              onClick={startSession}
+              disabled={isConnecting || !user}
+              className="flex-1 rounded bg-green-600 py-3 text-white hover:bg-green-700 disabled:opacity-50"
+            >
+              {isConnecting ? 'Connecting...' : user ? 'Start Session' : 'Select User First'}
+            </button>
+          ) : (
+            <>
               <button
-                onClick={startSession}
-                disabled={isConnecting}
-                className="flex-1 rounded bg-green-600 py-3 text-white hover:bg-green-700 disabled:opacity-50"
+                onClick={toggleMute}
+                className={`flex-1 rounded py-3 text-white ${
+                  isMuted
+                    ? 'bg-yellow-600 hover:bg-yellow-700'
+                    : 'bg-blue-600 hover:bg-blue-700'
+                }`}
               >
-                {isConnecting ? 'Connecting...' : 'Start Session'}
+                {isMuted ? 'Unmute' : 'Mute'}
               </button>
-            ) : (
-              <>
-                <button
-                  onClick={toggleMute}
-                  className={`flex-1 rounded py-3 text-white ${
-                    isMuted
-                      ? 'bg-yellow-600 hover:bg-yellow-700'
-                      : 'bg-blue-600 hover:bg-blue-700'
-                  }`}
-                >
-                  {isMuted ? 'Unmute' : 'Mute'}
-                </button>
-                <button
-                  onClick={endSession}
-                  className="flex-1 rounded bg-red-600 py-3 text-white hover:bg-red-700"
-                >
-                  End Session
-                </button>
-              </>
-            )}
-          </div>
-
-          {/* Status */}
-          <div className="flex items-center gap-2 text-sm text-zinc-500">
-            <span
-              className={`h-2 w-2 rounded-full ${
-                isActive
-                  ? isSpeaking
-                    ? 'bg-blue-500 animate-pulse'
-                    : isMuted
-                      ? 'bg-yellow-500'
-                      : 'bg-green-500 animate-pulse'
-                  : isConnecting
-                    ? 'bg-orange-500 animate-pulse'
-                    : 'bg-zinc-400'
-              }`}
-            />
-            {isConnecting
-              ? 'Connecting...'
-              : isActive
-                ? isSpeaking
-                  ? 'Assistant speaking...'
-                  : isMuted
-                    ? 'Muted'
-                    : 'Listening...'
-                : 'Not connected'}
-          </div>
+              <button
+                onClick={endSession}
+                className="flex-1 rounded bg-red-600 py-3 text-white hover:bg-red-700"
+              >
+                End Session
+              </button>
+            </>
+          )}
         </div>
-      )}
+
+        {/* Status */}
+        <div className="flex items-center gap-2 text-sm text-zinc-500">
+          <span
+            className={`h-2 w-2 rounded-full ${
+              isActive
+                ? isSpeaking
+                  ? 'bg-blue-500 animate-pulse'
+                  : isMuted
+                    ? 'bg-yellow-500'
+                    : 'bg-green-500 animate-pulse'
+                : isConnecting
+                  ? 'bg-orange-500 animate-pulse'
+                  : 'bg-zinc-400'
+            }`}
+          />
+          {isConnecting
+            ? 'Connecting...'
+            : isActive
+              ? isSpeaking
+                ? 'Assistant speaking...'
+                : isMuted
+                  ? 'Muted'
+                  : 'Listening...'
+              : user
+                ? 'Ready to start'
+                : 'Not connected'}
+        </div>
+      </div>
     </div>
   );
 }

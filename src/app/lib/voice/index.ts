@@ -7,7 +7,8 @@
  */
 
 // TTS Provider Interface
-export { ITTSProvider, BaseTTSProvider, TTSConfig, TTSResult } from './TTSProvider';
+export type { ITTSProvider, TTSConfig, TTSResult } from './TTSProvider';
+export { BaseTTSProvider } from './TTSProvider';
 
 // VAPI Native TTS Provider
 export { createVapiNativeTTS, VapiNativeTTS } from './VapiNativeTTS';
@@ -19,8 +20,5 @@ export { createKuroshiroTTS, KuroshiroTTS } from './KuroshiroTTS';
 export { createQwenTTSProvider, QwenTTSProvider } from './QwenTTSProvider';
 
 // Unified Voice Provider
-export {
-  createUnifiedVoiceProvider,
-  UnifiedVoiceProvider,
-  UnifiedVoiceConfig,
-} from './UnifiedVoiceProvider';
+export { createUnifiedVoiceProvider, UnifiedVoiceProvider } from './UnifiedVoiceProvider';
+export type { UnifiedVoiceConfig } from './UnifiedVoiceProvider';
