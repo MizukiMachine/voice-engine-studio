@@ -62,5 +62,7 @@ docs/logs/
 # Qwen TTS
 qwen-env/
 qwen-tts.pid
+.qwen-server.pid
+.qwen-server.log
 
 settings.json
