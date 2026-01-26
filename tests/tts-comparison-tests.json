@@ -1,0 +1,175 @@
+{
+  "testSuites": [
+    {
+      "name": "Japanese Proper Noun Pronunciation",
+      "description": "Test pronunciation accuracy for common Japanese proper nouns",
+      "testCases": [
+        {
+          "id": "proper-noun-001",
+          "input": "清水寺",
+          "expectedReadings": {
+            "vapi-native": ["Model dependent"],
+            "kuroshiro": ["きよみずでら"],
+            "qwen": ["きよみずでら"]
+          },
+          "category": "temples"
+        },
+        {
+          "id": "proper-noun-002",
+          "input": "金閣寺",
+          "expectedReadings": {
+            "vapi-native": ["きんかくじ", "Model dependent"],
+            "kuroshiro": ["きんかくじ"],
+            "qwen": ["きんかくじ"]
+          },
+          "category": "temples"
+        },
+        {
+          "id": "proper-noun-003",
+          "input": "銀閣寺",
+          "expectedReadings": {
+            "vapi-native": ["Model dependent"],
+            "kuroshiro": ["ぎんかくじ"],
+            "qwen": ["ぎんかくじ"]
+          },
+          "category": "temples"
+        },
+        {
+          "id": "proper-noun-004",
+          "input": "浅草寺",
+          "expectedReadings": {
+            "vapi-native": ["Model dependent"],
+            "kuroshiro": ["せんそうじ"],
+            "qwen": ["せんそうじ"]
+          },
+          "category": "temples"
+        },
+        {
+          "id": "proper-noun-005",
+          "input": "東京",
+          "expectedReadings": {
+            "vapi-native": ["とうきょう"],
+            "kuroshiro": ["とうきょう"],
+            "qwen": ["とうきょう"]
+          },
+          "category": "places"
+        },
+        {
+          "id": "proper-noun-006",
+          "input": "京都",
+          "expectedReadings": {
+            "vapi-native": ["きょうと"],
+            "kuroshiro": ["きょうと"],
+            "qwen": ["きょうと"]
+          },
+          "category": "places"
+        },
+        {
+          "id": "proper-noun-007",
+          "input": "渋谷",
+          "expectedReadings": {
+            "vapi-native": ["Model dependent"],
+            "kuroshiro": ["しぶや"],
+            "qwen": ["しぶや"]
+          },
+          "category": "places"
+        }
+      ]
+    },
+    {
+      "name": "Sentence with Proper Nouns",
+      "description": "Test pronunciation in full sentences",
+      "testCases": [
+        {
+          "id": "sentence-001",
+          "input": "清水寺に行きます",
+          "expectedReadings": {
+            "vapi-native": ["Model dependent"],
+            "kuroshiro": ["きよみずでらにいきます"],
+            "qwen": ["きよみずでらにいきます"]
+          },
+          "category": "sentences"
+        },
+        {
+          "id": "sentence-002",
+          "input": "金閣寺と銀閣寺を見ました",
+          "expectedReadings": {
+            "vapi-native": ["Model dependent"],
+            "kuroshiro": ["きんかくじとぎんかくじをみました"],
+            "qwen": ["きんかくじとぎんかくじをみました"]
+          },
+          "category": "sentences"
+        }
+      ]
+    },
+    {
+      "name": "Latency Measurement",
+      "description": "Measure TTS generation latency",
+      "metrics": [
+        {
+          "id": "latency-001",
+          "metric": "ttsGenerationTime",
+          "description": "Time from request to audio response",
+          "thresholds": {
+            "excellent": "< 200ms",
+            "good": "200-500ms",
+            "acceptable": "500-1000ms",
+            "poor": "> 1000ms"
+          }
+        },
+        {
+          "id": "latency-002",
+          "metric": "endToEndLatency",
+          "description": "Time from STT to TTS completion",
+          "thresholds": {
+            "excellent": "< 2s",
+            "good": "2-3s",
+            "acceptable": "3-5s",
+            "poor": "> 5s"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Provider Availability",
+      "description": "Test if each provider is available",
+      "testCases": [
+        {
+          "id": "availability-001",
+          "provider": "vapi-native",
+          "checks": ["NEXT_PUBLIC_VAPI_PUBLIC_KEY is set"]
+        },
+        {
+          "id": "availability-002",
+          "provider": "kuroshiro",
+          "checks": ["Kuroshiro library loaded", "TTS API key available"]
+        },
+        {
+          "id": "availability-003",
+          "provider": "qwen",
+          "checks": ["Qwen server running", "Health check endpoint responds"]
+        }
+      ]
+    }
+  ],
+  "scoring": {
+    "pronunciationAccuracy": {
+      "correct": 5,
+      "acceptable": 3,
+      "incorrect": 1
+    },
+    "latency": {
+      "excellent": 5,
+      "good": 4,
+      "acceptable": 3,
+      "poor": 1
+    }
+  },
+  "summaryTemplate": {
+    "mode": "vapi-native | kuroshiro | qwen",
+    "pronunciationScore": "X/5",
+    "latencyScore": "X/5",
+    "overallScore": "X/10",
+    "recommendation": "Recommended mode for production"
+  }
+}

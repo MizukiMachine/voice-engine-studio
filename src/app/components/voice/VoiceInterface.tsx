@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import Vapi from '@vapi-ai/web';
 import { User, Message } from '@/app/types';
+import { VoiceModeSelector, VoiceMode, VoiceModeBadge } from './VoiceModeSelector';
 
 interface VoiceInterfaceProps {
   user: User | null;
@@ -22,6 +23,7 @@ export default function VoiceInterface({
   const [isMuted, setIsMuted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [voiceMode, setVoiceMode] = useState<VoiceMode>('vapi-native');
   const vapiRef = useRef<Vapi | null>(null);
 
   // Initialize VAPI instance
@@ -132,6 +134,7 @@ export default function VoiceInterface({
         metadata: {
           userId: user.id,
           userName: user.name,
+          voiceMode,
         },
       });
 
@@ -140,7 +143,7 @@ export default function VoiceInterface({
       onMessage({
         id: `sys-${Date.now()}`,
         role: 'system',
-        content: `Session started for ${user.name}`,
+        content: `Session started for ${user.name} (Mode: ${voiceMode})`,
         timestamp: new Date(),
       });
 
@@ -149,7 +152,7 @@ export default function VoiceInterface({
       setError(err instanceof Error ? err.message : 'Unknown error');
       setIsConnecting(false);
     }
-  }, [user, onSessionStart, onMessage]);
+  }, [user, onSessionStart, onMessage, voiceMode]);
 
   const endSession = useCallback(() => {
     if (vapiRef.current) {
@@ -181,6 +184,21 @@ export default function VoiceInterface({
     }
   }, [isMuted, onMessage]);
 
+  const handleModeChange = useCallback((mode: VoiceMode) => {
+    if (isActive) {
+      // Don't allow mode change during active session
+      setError('Please end the current session before changing mode');
+      return;
+    }
+    setVoiceMode(mode);
+    onMessage({
+      id: `sys-${Date.now()}`,
+      role: 'system',
+      content: `Voice mode changed to ${mode}`,
+      timestamp: new Date(),
+    });
+  }, [isActive, onMessage]);
+
   return (
     <div className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
       <h2 className="mb-4 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
@@ -198,6 +216,19 @@ export default function VoiceInterface({
             <div className="text-sm text-zinc-500">Current User</div>
             <div className="font-medium text-zinc-900 dark:text-zinc-100">
               {user.name}
+            </div>
+          </div>
+
+          {/* Voice Mode Selector */}
+          <div className="rounded bg-zinc-50 p-3 dark:bg-zinc-800/50">
+            <VoiceModeSelector
+              currentMode={voiceMode}
+              onModeChange={handleModeChange}
+              showDescription={false}
+              className="mb-2"
+            />
+            <div className="text-xs text-zinc-500 dark:text-zinc-400">
+              Current: <VoiceModeBadge mode={voiceMode} />
             </div>
           </div>
 
