@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
+import Vapi from '@vapi-ai/web';
 import { User, Message } from '@/app/types';
 
 interface VoiceInterfaceProps {
@@ -20,15 +21,84 @@ export default function VoiceInterface({
   const [isActive, setIsActive] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const vapiRef = useRef<Vapi | null>(null);
+
+  // Initialize VAPI instance
+  useEffect(() => {
+    const publicKey = process.env.NEXT_PUBLIC_VAPI_PUBLIC_KEY;
+    if (publicKey && !vapiRef.current) {
+      vapiRef.current = new Vapi(publicKey);
+
+      // Set up event listeners
+      vapiRef.current.on('call-start', () => {
+        console.log('VAPI call started');
+        setIsActive(true);
+        setIsConnecting(false);
+      });
+
+      vapiRef.current.on('call-end', () => {
+        console.log('VAPI call ended');
+        setIsActive(false);
+        setIsSpeaking(false);
+        onSessionEnd();
+      });
+
+      vapiRef.current.on('speech-start', () => {
+        setIsSpeaking(true);
+      });
+
+      vapiRef.current.on('speech-end', () => {
+        setIsSpeaking(false);
+      });
+
+      vapiRef.current.on('message', (message) => {
+        console.log('VAPI message:', message);
+
+        // Handle different message types
+        if (message.type === 'transcript') {
+          const role = message.role === 'assistant' ? 'assistant' : 'user';
+          if (message.transcriptType === 'final') {
+            onMessage({
+              id: `${role}-${Date.now()}`,
+              role,
+              content: message.transcript,
+              timestamp: new Date(),
+            });
+          }
+        } else if (message.type === 'function-call') {
+          onMessage({
+            id: `tool-${Date.now()}`,
+            role: 'system',
+            content: `Tool called: ${message.functionCall?.name}`,
+            timestamp: new Date(),
+          });
+        }
+      });
+
+      vapiRef.current.on('error', (error) => {
+        console.error('VAPI error:', error);
+        setError(error.message || 'VAPI connection error');
+        setIsConnecting(false);
+        setIsActive(false);
+      });
+    }
+
+    return () => {
+      if (vapiRef.current) {
+        vapiRef.current.stop();
+      }
+    };
+  }, [onSessionEnd, onMessage]);
 
   const startSession = useCallback(async () => {
-    if (!user) return;
+    if (!user || !vapiRef.current) return;
 
     setIsConnecting(true);
     setError(null);
 
     try {
+      // First, get the system prompt with user context from our API
       const res = await fetch('/api/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -40,12 +110,33 @@ export default function VoiceInterface({
         throw new Error(data.error?.message || 'Failed to create session');
       }
 
-      const data = await res.json();
-      setSessionId(data.sessionId);
-      setIsActive(true);
-      onSessionStart(data.sessionId);
+      const sessionData = await res.json();
 
-      // Add system message
+      // Start VAPI call with the assistant
+      const assistantId = process.env.NEXT_PUBLIC_VAPI_ASSISTANT_ID;
+      if (!assistantId) {
+        throw new Error('VAPI_ASSISTANT_ID is not configured');
+      }
+
+      await vapiRef.current.start(assistantId, {
+        model: {
+          provider: 'openai',
+          model: 'gpt-5.1',
+          messages: [
+            {
+              role: 'system',
+              content: buildSystemPrompt(user.name),
+            },
+          ],
+        },
+        metadata: {
+          userId: user.id,
+          userName: user.name,
+        },
+      });
+
+      onSessionStart(sessionData.sessionId);
+
       onMessage({
         id: `sys-${Date.now()}`,
         role: 'system',
@@ -53,61 +144,42 @@ export default function VoiceInterface({
         timestamp: new Date(),
       });
 
-      // Note: In production, you would connect to VAPI here using data.token
-      // For this PoC, we're simulating the connection
-
     } catch (err) {
+      console.error('Session start error:', err);
       setError(err instanceof Error ? err.message : 'Unknown error');
-    } finally {
       setIsConnecting(false);
     }
   }, [user, onSessionStart, onMessage]);
 
   const endSession = useCallback(() => {
+    if (vapiRef.current) {
+      vapiRef.current.stop();
+    }
     setIsActive(false);
     setIsMuted(false);
-    onSessionEnd();
 
-    if (sessionId) {
-      onMessage({
-        id: `sys-${Date.now()}`,
-        role: 'system',
-        content: 'Session ended',
-        timestamp: new Date(),
-      });
-    }
-
-    setSessionId(null);
-  }, [sessionId, onSessionEnd, onMessage]);
-
-  const toggleMute = useCallback(() => {
-    setIsMuted((prev) => !prev);
     onMessage({
       id: `sys-${Date.now()}`,
       role: 'system',
-      content: isMuted ? 'Microphone unmuted' : 'Microphone muted',
+      content: 'Session ended',
       timestamp: new Date(),
     });
+  }, [onMessage]);
+
+  const toggleMute = useCallback(() => {
+    if (vapiRef.current) {
+      const newMuted = !isMuted;
+      vapiRef.current.setMuted(newMuted);
+      setIsMuted(newMuted);
+
+      onMessage({
+        id: `sys-${Date.now()}`,
+        role: 'system',
+        content: newMuted ? 'Microphone muted' : 'Microphone unmuted',
+        timestamp: new Date(),
+      });
+    }
   }, [isMuted, onMessage]);
-
-  // Simulate receiving a message (for demo purposes)
-  const simulateAssistantMessage = useCallback(() => {
-    onMessage({
-      id: `ast-${Date.now()}`,
-      role: 'assistant',
-      content: 'こんにちは！何かお手伝いできることはありますか？',
-      timestamp: new Date(),
-    });
-  }, [onMessage]);
-
-  const simulateUserMessage = useCallback(() => {
-    onMessage({
-      id: `usr-${Date.now()}`,
-      role: 'user',
-      content: '今日の予定を教えて',
-      timestamp: new Date(),
-    });
-  }, [onMessage]);
 
   return (
     <div className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
@@ -168,46 +240,51 @@ export default function VoiceInterface({
             )}
           </div>
 
-          {/* Demo Controls */}
-          {isActive && (
-            <div className="border-t border-zinc-200 pt-4 dark:border-zinc-700">
-              <div className="mb-2 text-xs text-zinc-500">Demo Controls</div>
-              <div className="flex gap-2">
-                <button
-                  onClick={simulateUserMessage}
-                  className="flex-1 rounded border border-blue-600 py-2 text-sm text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20"
-                >
-                  + User Msg
-                </button>
-                <button
-                  onClick={simulateAssistantMessage}
-                  className="flex-1 rounded border border-zinc-600 py-2 text-sm text-zinc-600 hover:bg-zinc-50 dark:border-zinc-500 dark:text-zinc-400 dark:hover:bg-zinc-800"
-                >
-                  + Assistant Msg
-                </button>
-              </div>
-            </div>
-          )}
-
           {/* Status */}
           <div className="flex items-center gap-2 text-sm text-zinc-500">
             <span
               className={`h-2 w-2 rounded-full ${
                 isActive
-                  ? isMuted
-                    ? 'bg-yellow-500'
-                    : 'bg-green-500 animate-pulse'
-                  : 'bg-zinc-400'
+                  ? isSpeaking
+                    ? 'bg-blue-500 animate-pulse'
+                    : isMuted
+                      ? 'bg-yellow-500'
+                      : 'bg-green-500 animate-pulse'
+                  : isConnecting
+                    ? 'bg-orange-500 animate-pulse'
+                    : 'bg-zinc-400'
               }`}
             />
-            {isActive
-              ? isMuted
-                ? 'Muted'
-                : 'Listening...'
-              : 'Not connected'}
+            {isConnecting
+              ? 'Connecting...'
+              : isActive
+                ? isSpeaking
+                  ? 'Assistant speaking...'
+                  : isMuted
+                    ? 'Muted'
+                    : 'Listening...'
+                : 'Not connected'}
           </div>
         </div>
       )}
     </div>
   );
+}
+
+/**
+ * Build system prompt for the user
+ */
+function buildSystemPrompt(userName: string): string {
+  return `あなたは${userName}さんの個人アシスタントです。
+親しみやすく、丁寧な日本語で会話してください。
+ユーザーの質問に答えたり、タスクを手伝ったりします。
+
+利用可能なツール:
+- calendar_action: Google Calendarで予定を確認・作成
+- docs_action: Google Docsでドキュメントを作成・編集
+- memo_action: ユーザーが覚えておいてほしいことを保存
+- map_action: 現在位置の情報を取得
+
+ユーザーが「覚えておいて」「メモして」などと言った場合は、memo_actionツールを使用してください。
+位置情報が必要な場合は、map_actionツールを使用してください。`;
 }

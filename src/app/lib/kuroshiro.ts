@@ -7,7 +7,7 @@
  * Reference: Issue #16 - Fix Japanese pronunciation with Kuroshiro
  */
 
-import { Kuroshiro } from '@sglkc/kuroshiro';
+import Kuroshiro from '@sglkc/kuroshiro';
 import KuromojiAnalyzer from '@sglkc/kuroshiro-analyzer-kuromoji';
 
 /**
@@ -40,7 +40,7 @@ async function initializeKuroshiro(): Promise<void> {
  * Convert kanji text to kana (hiragana by default)
  *
  * @param text - Japanese text containing kanji
- * @param mode - Conversion mode: 'hiragana' | 'katakana' | 'romaji'
+ * @param to - Target syllabary: 'hiragana' | 'katakana' | 'romaji'
  * @returns Converted text with kanji replaced by kana
  *
  * @example
@@ -51,7 +51,7 @@ async function initializeKuroshiro(): Promise<void> {
  */
 export async function convertToKana(
   text: string,
-  mode: 'hiragana' | 'katakana' | 'romaji' = 'hiragana'
+  to: 'hiragana' | 'katakana' | 'romaji' = 'hiragana'
 ): Promise<string> {
   if (!text || text.trim().length === 0) {
     return text;
@@ -66,8 +66,8 @@ export async function convertToKana(
 
   try {
     const result = await kuroshiroInstance.convert(text, {
-      mode,
-      to: 'kana',
+      mode: 'normal',
+      to,
     });
 
     return result;
@@ -125,7 +125,7 @@ export async function getFurigana(text: string): Promise<string> {
   try {
     const result = await kuroshiroInstance.convert(text, {
       mode: 'furigana',
-      to: 'kana',
+      to: 'hiragana',
     });
 
     return result;
@@ -153,14 +153,14 @@ export function containsKanji(text: string): boolean {
  * Batch convert multiple texts
  *
  * @param texts - Array of Japanese texts
- * @param mode - Conversion mode
+ * @param to - Target syllabary
  * @returns Array of converted texts
  */
 export async function batchConvertToKana(
   texts: string[],
-  mode: 'hiragana' | 'katakana' | 'romaji' = 'hiragana'
+  to: 'hiragana' | 'katakana' | 'romaji' = 'hiragana'
 ): Promise<string[]> {
-  return Promise.all(texts.map((text) => convertToKana(text, mode)));
+  return Promise.all(texts.map((text) => convertToKana(text, to)));
 }
 
 /**
@@ -202,16 +202,17 @@ export const PROPER_NOUN_PRONUNCIATIONS: Record<string, string> = {
  * First checks predefined pronunciations, then falls back to Kuroshiro.
  *
  * @param text - Japanese text
- * @param mode - Conversion mode
+ * @param to - Target syllabary
  * @returns Converted text
  */
 export async function convertWithFallback(
   text: string,
-  mode: 'hiragana' | 'katakana' | 'romaji' = 'hiragana'
+  to: 'hiragana' | 'katakana' | 'romaji' = 'hiragana'
 ): Promise<string> {
   // Check if entire text matches a proper noun
-  if (PROPER_NOUN_PRONUNCIATIONS[text]) {
-    return PROPER_NOUN_PRONUNCIATIONS[text];
+  const pronunciation = PROPER_NOUN_PRONUNCIATIONS[text];
+  if (pronunciation) {
+    return pronunciation;
   }
 
   // Check for partial matches (e.g., "清水寺に行きます")
@@ -222,5 +223,5 @@ export async function convertWithFallback(
   }
 
   // Use Kuroshiro for remaining text
-  return convertToKana(text, mode);
+  return convertToKana(text, to);
 }

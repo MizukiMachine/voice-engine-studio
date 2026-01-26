@@ -85,6 +85,8 @@ export async function createVapiSession(
       assistantId: assistantId,
       assistantOverrides: {
         model: {
+          provider: 'openai',
+          model: 'gpt-5.2',
           messages: [
             {
               role: 'system',

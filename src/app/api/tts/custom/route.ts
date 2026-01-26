@@ -11,7 +11,7 @@
  * Request body:
  * {
  *   "text": string,           // Japanese text to convert
- *   "mode": "hiragana" | "katakana" | "romaji",  // Optional: default hiragana
+ *   "to": "hiragana" | "katakana" | "romaji",  // Optional: default hiragana
  *   "fallback": boolean       // Optional: use proper noun fallback, default true
  * }
  *
@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
   try {
     // Parse request body
     const body = await request.json();
-    const { text, mode = 'hiragana', fallback = true } = body;
+    const { text, to = 'hiragana', fallback = true } = body;
 
     // Validate input
     if (!text || typeof text !== 'string') {
@@ -50,12 +50,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Validate mode
-    if (!['hiragana', 'katakana', 'romaji'].includes(mode)) {
+    // Validate to parameter
+    if (!['hiragana', 'katakana', 'romaji'].includes(to)) {
       throw new ApiError(
         ErrorCodes.INVALID_REQUEST,
         400,
-        'Mode must be one of: hiragana, katakana, romaji'
+        'Target must be one of: hiragana, katakana, romaji'
       );
     }
 
@@ -65,9 +65,9 @@ export async function POST(request: NextRequest) {
     // Convert text
     let convertedText: string;
     if (fallback) {
-      convertedText = await convertWithFallback(text, mode);
+      convertedText = await convertWithFallback(text, to);
     } else {
-      convertedText = await convertToKana(text, mode);
+      convertedText = await convertToKana(text, to);
     }
 
     // Return response

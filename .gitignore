@@ -58,3 +58,9 @@ docs/logs/
 *.log
 *.pid
 *.seed
+
+# Qwen TTS
+qwen-env/
+qwen-tts.pid
+
+settings.json

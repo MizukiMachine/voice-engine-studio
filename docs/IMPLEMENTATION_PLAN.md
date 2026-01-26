@@ -2,22 +2,23 @@
 
 ## GitHub Issue マッピング
 
-| GitHub # | 内容 | Phase | Priority |
-|----------|------|-------|----------|
-| #1 | プロジェクト初期セットアップ | Phase 1 | High |
-| #2 | Supabase設定 (スキーマ + RLS) | Phase 1 | High |
-| #12 | Google Cloud OAuth設定 | Phase 1 | High |
-| #14 | テスト環境セットアップ | Phase 1 | High |
-| #3 | セッション管理API | Phase 2 | High |
-| #4 | 記憶システム (Supabase Edge Functions) | Phase 2 | High |
-| #13 | VAPI Assistant設定 | Phase 2 | High |
-| #5 | Server Side Tools API (Calendar, Docs, Memo) | Phase 3 | High |
-| #6 | 位置情報処理 (Maps/Geofence) | Phase 3 | High |
-| #7 | Cockpit (ユーザー管理) | Phase 4 | API:High / UI:Low |
-| #8 | Picovoice統合 (WakeWord/Voiceprint) | Phase 4 | Low |
-| #9 | Camera Bridge (Vision) | Phase 4 | Low |
-| #10 | Simulation Tools + Debug Console UI | Phase 5 | High |
-| #11 | E2Eテスト・検証 | Phase 6 | High |
+| GitHub # | 内容 | Phase | Priority | Status |
+|----------|------|-------|----------|--------|
+| #1 | プロジェクト初期セットアップ | Phase 1 | High | ✅ Closed |
+| #2 | Supabase設定 (スキーマ + RLS) | Phase 1 | High | ✅ Closed |
+| #12 | Google Cloud OAuth設定 | Phase 1 | High | ✅ Closed |
+| #14 | テスト環境セットアップ | Phase 1 | High | ✅ Closed |
+| #3 | セッション管理API | Phase 2 | High | ✅ Closed |
+| #4 | 記憶システム (Supabase Edge Functions) | Phase 2 | High | ✅ Closed |
+| #13 | VAPI Assistant設定 | Phase 2 | High | ✅ Closed |
+| #5 | Server Side Tools API (Calendar, Docs, Memo) | Phase 3 | High | ✅ Closed |
+| #6 | 位置情報処理 (Maps/Geofence) | Phase 3 | High | ✅ Closed |
+| #7 | Cockpit (ユーザー管理) | Phase 4 | API:High / UI:Low | ✅ Closed |
+| #8 | Picovoice統合 (WakeWord/Voiceprint) | Phase 4 | Low | 🔴 Open |
+| #9 | Camera Bridge (Vision) | Phase 4 | Low | 🔴 Open |
+| #10 | Simulation Tools + Debug Console UI | Phase 5 | High | ✅ Closed |
+| #11 | E2Eテスト・検証 | Phase 6 | High | ✅ Closed |
+| #15 | VAPI Web SDK統合（実際の音声通話） | Phase 7 | High | 🟡 In Progress |
 
 ---
 
@@ -344,3 +345,38 @@ Phase 6:                                              #11 (E2E Test)
 - [ ] Porcupine WakeWord検知
 - [ ] Eagle 声紋認証
 - [ ] カメラキャプチャ → Base64送信
+
+---
+
+## Phase 7: VAPI Web SDK統合 (Issue #15)
+
+### 概要
+VoiceInterfaceコンポーネントに実際のVAPI音声接続（WebRTC）を実装する。
+現在はセッション作成APIを呼んでいるが、実際の音声通話は確立されていない。
+
+### 必要な作業
+1. `@vapi-ai/web` パッケージインストール（済み、スタッシュ内）
+2. `.env`に`NEXT_PUBLIC_VAPI_ASSISTANT_ID`追加
+3. `src/app/hooks/useVapi.ts` 作成（VAPI SDKラッパーフック）
+4. `src/app/components/voice/VoiceInterface.tsx` 修正
+
+### 実装ファイル
+- `src/app/hooks/useVapi.ts` (新規作成)
+- `src/app/components/voice/VoiceInterface.tsx` (修正)
+
+### 完了条件
+- [ ] Start Sessionボタンで音声通話が開始される
+- [ ] マイク入力がVAPIに送信される
+- [ ] AIアシスタントの応答が音声で再生される
+- [ ] 会話ログにトランスクリプトが表示される
+- [ ] Mute/Unmuteが機能する
+- [ ] End Sessionで通話が終了する
+
+### スタッシュされた作業
+```bash
+git stash list
+# stash@{0}: On main: WIP: VAPI SDK integration for voice interface
+```
+
+### 詳細計画
+`/home/mizuki/.claude/plans/purring-churning-koala.md` を参照

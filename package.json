@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@sglkc/kuroshiro": "^1.0.1",
+    "@sglkc/kuroshiro-analyzer-kuromoji": "^1.0.1",
     "@supabase/supabase-js": "^2.91.0",
     "@vapi-ai/web": "^2.5.2",
     "next": "16.1.4",
