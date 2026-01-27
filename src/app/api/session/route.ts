@@ -146,7 +146,7 @@ export async function POST(request: NextRequest) {
     const assistantOverrides: AssistantOverrides = {
       model: {
         provider: 'openai',
-        model: 'gpt-4o-realtime',
+        model: 'gpt-realtime-2025-08-28',
         messages: [
           {
             role: 'system',
