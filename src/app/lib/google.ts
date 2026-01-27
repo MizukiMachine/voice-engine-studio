@@ -3,6 +3,9 @@
  * Handles OAuth token refresh and API calls to Google services
  */
 
+import { createServiceLogger } from '@/app/lib/logger';
+
+const logger = createServiceLogger('google');
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const CALENDAR_API_URL = 'https://www.googleapis.com/calendar/v3';
 const DOCS_API_URL = 'https://docs.googleapis.com/v1';
@@ -58,7 +61,7 @@ async function getAccessToken(): Promise<string> {
 
   if (!response.ok) {
     const errorText = await response.text();
-    console.error('Google token refresh error:', response.status, errorText);
+    logger.error('Google token refresh error', { message: `${response.status}: ${errorText}` }, { statusCode: response.status });
     throw new GoogleApiError('Failed to refresh Google access token', 502);
   }
 
@@ -117,7 +120,7 @@ export async function listCalendarEvents(
 
   if (!response.ok) {
     const errorText = await response.text();
-    console.error('Calendar API error:', response.status, errorText);
+    logger.error('Calendar API error', { message: `${response.status}: ${errorText}` }, { statusCode: response.status });
     throw new GoogleApiError(`Calendar API error: ${response.status}`, 502);
   }
 
@@ -148,7 +151,7 @@ export async function createCalendarEvent(
 
   if (!response.ok) {
     const errorText = await response.text();
-    console.error('Calendar API error:', response.status, errorText);
+    logger.error('Calendar API error', { message: `${response.status}: ${errorText}` }, { statusCode: response.status });
     throw new GoogleApiError(`Failed to create event: ${response.status}`, 502);
   }
 
@@ -181,7 +184,7 @@ export async function createGoogleDoc(title: string): Promise<GoogleDoc> {
 
   if (!response.ok) {
     const errorText = await response.text();
-    console.error('Docs API error:', response.status, errorText);
+    logger.error('Docs API error', { message: `${response.status}: ${errorText}` }, { statusCode: response.status });
     throw new GoogleApiError(`Failed to create document: ${response.status}`, 502);
   }
 
@@ -220,7 +223,7 @@ export async function appendToGoogleDoc(
 
   if (!response.ok) {
     const errorText = await response.text();
-    console.error('Docs API error:', response.status, errorText);
+    logger.error('Docs API error', { message: `${response.status}: ${errorText}` }, { statusCode: response.status });
     throw new GoogleApiError(`Failed to update document: ${response.status}`, 502);
   }
 }
@@ -239,7 +242,7 @@ export async function getGoogleDoc(documentId: string): Promise<GoogleDoc> {
 
   if (!response.ok) {
     const errorText = await response.text();
-    console.error('Docs API error:', response.status, errorText);
+    logger.error('Docs API error', { message: `${response.status}: ${errorText}` }, { statusCode: response.status });
     throw new GoogleApiError(`Failed to get document: ${response.status}`, 502);
   }
 

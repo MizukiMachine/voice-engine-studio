@@ -3,6 +3,9 @@
  * Handles communication with VAPI.ai API for voice AI sessions
  */
 
+import { createServiceLogger } from '@/app/lib/logger';
+
+const logger = createServiceLogger('vapi');
 const VAPI_API_URL = 'https://api.vapi.ai';
 
 /**
@@ -123,7 +126,7 @@ export async function createVapiSession(
       assistantOverrides: {
         model: {
           provider: 'openai',
-          model: 'gpt-5.2',
+          model: 'gpt-5.1',
           messages: [
             {
               role: 'system',
@@ -141,7 +144,7 @@ export async function createVapiSession(
 
   if (!response.ok) {
     const errorText = await response.text();
-    console.error('VAPI API Error:', response.status, errorText);
+    logger.error('VAPI API Error', { message: `${response.status}: ${errorText}` }, { statusCode: response.status });
     throw new VapiError(
       `VAPI API error: ${response.status} - ${errorText}`,
       502
@@ -181,7 +184,7 @@ export async function sendMessageToSession(
 
   if (!response.ok) {
     const errorText = await response.text();
-    console.error('VAPI Speak Error:', response.status, errorText);
+    logger.error('VAPI Speak Error', { message: `${response.status}: ${errorText}` }, { statusCode: response.status, sessionId });
     throw new VapiError(
       `Failed to send message to session: ${response.status}`,
       502
@@ -205,7 +208,7 @@ export async function endVapiSession(sessionId: string): Promise<void> {
 
   if (!response.ok && response.status !== 404) {
     const errorText = await response.text();
-    console.error('VAPI End Session Error:', response.status, errorText);
+    logger.error('VAPI End Session Error', { message: `${response.status}: ${errorText}` }, { statusCode: response.status, sessionId });
     throw new VapiError(
       `Failed to end session: ${response.status}`,
       502
