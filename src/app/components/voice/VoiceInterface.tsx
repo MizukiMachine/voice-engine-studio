@@ -4,6 +4,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import Vapi from '@vapi-ai/web';
 import { User, Message } from '@/app/types';
 import { VoiceModeSelector, VoiceMode, VoiceModeBadge } from './VoiceModeSelector';
+import { PushToTalkButton } from './PushToTalkButton';
 
 interface VoiceInterfaceProps {
   user: User | null;
@@ -24,6 +25,7 @@ export default function VoiceInterface({
   const [error, setError] = useState<string | null>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [voiceMode, setVoiceMode] = useState<VoiceMode>('1b');
+  const [sessionId, setSessionId] = useState<string | null>(null);
   const vapiRef = useRef<Vapi | null>(null);
 
   // Initialize VAPI instance
@@ -94,7 +96,7 @@ export default function VoiceInterface({
   }, [onSessionEnd, onMessage]);
 
   const startSession = useCallback(async () => {
-    if (!user || !vapiRef.current) return;
+    if (!user) return;
 
     setIsConnecting(true);
     setError(null);
@@ -117,10 +119,31 @@ export default function VoiceInterface({
 
       const sessionData = await res.json();
 
-      // Start VAPI call using the token from server
+      // Mode 3 (qwen): Set session state for Push-to-Talk
+      if (sessionData.mode === 'qwen') {
+        setSessionId(sessionData.sessionId);
+        setIsActive(true);
+        setIsConnecting(false);
+        onSessionStart(sessionData.sessionId);
+
+        onMessage({
+          id: `sys-${Date.now()}`,
+          role: 'system',
+          content: `Session started for ${user.name} (Mode: ${voiceMode}) - Push to Talk`,
+          timestamp: new Date(),
+        });
+        return;
+      }
+
+      // Mode 1a/1b: Start VAPI call using the token from server
+      if (!vapiRef.current) {
+        throw new Error('VAPI not initialized');
+      }
+
       // The server has already configured the assistant based on voiceMode
       await vapiRef.current.start(sessionData.token);
 
+      setSessionId(sessionData.sessionId);
       onSessionStart(sessionData.sessionId);
 
       onMessage({
@@ -143,11 +166,47 @@ export default function VoiceInterface({
     }
     setIsActive(false);
     setIsMuted(false);
+    setSessionId(null);
 
     onMessage({
       id: `sys-${Date.now()}`,
       role: 'system',
       content: 'Session ended',
+      timestamp: new Date(),
+    });
+  }, [onMessage]);
+
+  // Push-to-Talk handlers for Mode 3
+  const handleTalkResponse = useCallback((userTranscript: string, assistantResponse: string) => {
+    onMessage({
+      id: `user-${Date.now()}`,
+      role: 'user',
+      content: userTranscript,
+      timestamp: new Date(),
+    });
+
+    onMessage({
+      id: `assistant-${Date.now()}`,
+      role: 'assistant',
+      content: assistantResponse,
+      timestamp: new Date(),
+    });
+  }, [onMessage]);
+
+  const handleTalkStart = useCallback(() => {
+    onMessage({
+      id: `sys-${Date.now()}`,
+      role: 'system',
+      content: 'Recording started...',
+      timestamp: new Date(),
+    });
+  }, [onMessage]);
+
+  const handleTalkEnd = useCallback(() => {
+    onMessage({
+      id: `sys-${Date.now()}`,
+      role: 'system',
+      content: 'Recording finished',
       timestamp: new Date(),
     });
   }, [onMessage]);
@@ -233,6 +292,22 @@ export default function VoiceInterface({
             >
               {isConnecting ? 'Connecting...' : user ? 'Start Session' : 'Select User First'}
             </button>
+          ) : voiceMode === 'qwen' ? (
+            <>
+              <PushToTalkButton
+                sessionId={sessionId}
+                disabled={false}
+                onTalkResponse={handleTalkResponse}
+                onStart={handleTalkStart}
+                onEnd={handleTalkEnd}
+              />
+              <button
+                onClick={endSession}
+                className="flex-1 rounded bg-red-600 py-3 text-white hover:bg-red-700"
+              >
+                End Session
+              </button>
+            </>
           ) : (
             <>
               <button
