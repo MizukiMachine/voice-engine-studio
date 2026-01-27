@@ -9,16 +9,16 @@ steps:
     args:
       - 'build'
       - '-t'
-      - 'us-central1-docker.pkg.dev/$PROJECT_ID/voice-engine-studio/app:$COMMIT_SHA'
+      - 'asia-northeast1-docker.pkg.dev/$PROJECT_ID/voice-engine-studio/app:$COMMIT_SHA'
       - '-t'
-      - 'us-central1-docker.pkg.dev/$PROJECT_ID/voice-engine-studio/app:latest'
+      - 'asia-northeast1-docker.pkg.dev/$PROJECT_ID/voice-engine-studio/app:latest'
       - '.'
 
   # Push to Artifact Registry
   - name: 'gcr.io/cloud-builders/docker'
     args:
       - 'push'
-      - 'us-central1-docker.pkg.dev/$PROJECT_ID/voice-engine-studio/app:$COMMIT_SHA'
+      - 'asia-northeast1-docker.pkg.dev/$PROJECT_ID/voice-engine-studio/app:$COMMIT_SHA'
 
   # Deploy to Cloud Run
   - name: 'gcr.io/cloud-builders/gcloud'
@@ -27,24 +27,25 @@ steps:
       - 'deploy'
       - 'voice-engine-studio'
       - '--image'
-      - 'us-central1-docker.pkg.dev/$PROJECT_ID/voice-engine-studio/app:$COMMIT_SHA'
+      - 'asia-northeast1-docker.pkg.dev/$PROJECT_ID/voice-engine-studio/app:$COMMIT_SHA'
       - '--region'
-      - 'us-central1'
+      - 'asia-northeast1'
       - '--platform'
       - 'managed'
       - '--allow-unauthenticated'
       - '--max-instances'
-      - '10'
+      - '5'
       - '--memory'
       - '512Mi'
       - '--cpu'
       - '1'
       - '--timeout'
-      - '300'
+      - '3600'
       - '--concurrency'
-      - '10'
+      - '80'
       - '--min-instances'
       - '0'
+      - '--session-affinity'
       - '--set-env-vars'
       - 'NODE_ENV=production'
       - '--set-secrets'
@@ -55,8 +56,8 @@ timeout: '1800s'
 
 # Images to build
 images:
-  - 'us-central1-docker.pkg.dev/$PROJECT_ID/voice-engine-studio/app:$COMMIT_SHA'
-  - 'us-central1-docker.pkg.dev/$PROJECT_ID/voice-engine-studio/app:latest'
+  - 'asia-northeast1-docker.pkg.dev/$PROJECT_ID/voice-engine-studio/app:$COMMIT_SHA'
+  - 'asia-northeast1-docker.pkg.dev/$PROJECT_ID/voice-engine-studio/app:latest'
 
 options:
   logging: CLOUD_LOGGING_ONLY

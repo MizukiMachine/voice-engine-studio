@@ -8,8 +8,7 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-# Install dependencies for native modules
-RUN apk add --no-cache python3 make g++
+# No native dependencies needed (Python/ONNX removed in Issue #26)
 
 # Copy package files
 COPY package*.json ./
