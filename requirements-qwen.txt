@@ -1,0 +1,23 @@
+# Qwen3-TTS Server Requirements
+# For Cloud Run deployment
+
+# FastAPI and ASGI server
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+
+# Qwen3-TTS from PyPI
+# Note: Install qwen-tts package directly from PyPI
+qwen-tts
+
+# Core dependencies
+torch>=2.0.0
+transformers>=4.35.0
+onnxruntime>=1.16.0
+
+# Audio processing
+scipy>=1.11.0
+numpy>=1.24.0
+librosa>=0.10.0
+
+# HTTP client
+requests>=2.31.0

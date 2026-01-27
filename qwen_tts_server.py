@@ -59,11 +59,22 @@ app = FastAPI(
     description="TTS server with native Japanese pronunciation support for proper nouns"
 )
 
-# Load model at startup
-logger.info("Loading Qwen3-TTS model...")
-model = Qwen3TTSModel.from_pretrained('Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice')
-voice_name = "Anna"  # Japanese female voice (updated)
-logger.info("Model loaded", extra={"extra_data": {"voice": voice_name}})
+# Lazy model loading (load on first request to avoid startup timeout)
+model = None
+voice_name = "Anna"  # Japanese female voice
+
+def get_model():
+    """Get or lazy-load the Qwen3-TTS model"""
+    global model
+    if model is None:
+        import logging
+        logger = logging.getLogger("qwen-tts")
+        logger.info("Loading Qwen3-TTS model (lazy load)...")
+        start_time = time.time()
+        model = Qwen3TTSModel.from_pretrained('Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice')
+        duration = int((time.time() - start_time) * 1000)
+        logger.info("Model loaded", extra={"extra_data": {"voice": voice_name, "loadTimeMs": duration}})
+    return model
 
 
 class TTSRequest(BaseModel):
@@ -75,6 +86,7 @@ class HealthResponse(BaseModel):
     status: str
     model: str
     voice: str
+    loaded: bool
 
 
 @app.post("/generate")
@@ -103,9 +115,12 @@ async def generate_speech(request: TTSRequest, req: Request):
     )
 
     try:
+        # Get model (lazy load if first request)
+        tts_model = get_model()
+
         # Generate audio using generate_custom_voice
         # Returns: (audio_arrays, sample_rate)
-        audio_arrays, sample_rate = model.generate_custom_voice(
+        audio_arrays, sample_rate = tts_model.generate_custom_voice(
             text=request.text,
             speaker=request.voice,
             language="Japanese",
@@ -160,11 +175,12 @@ async def generate_speech(request: TTSRequest, req: Request):
 
 @app.get("/health", response_model=HealthResponse)
 async def health():
-    """Health check endpoint"""
+    """Health check endpoint - returns status without loading model"""
     return {
         "status": "ok",
         "model": "Qwen3-TTS-12Hz-0.6B-CustomVoice",
-        "voice": voice_name
+        "voice": voice_name,
+        "loaded": model is not None
     }
 
 

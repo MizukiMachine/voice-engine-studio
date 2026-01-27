@@ -1,0 +1,50 @@
+# Cloud Build configuration for Qwen TTS
+steps:
+  # Build Docker image
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-t'
+      - 'asia-northeast1-docker.pkg.dev/whisper-poc-485210/qwen-tts/qwen-tts:v1'
+      - '-f'
+      - 'Dockerfile.qwen-tts'
+      - '.'
+
+  # Push to Artifact Registry
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'push'
+      - 'asia-northeast1-docker.pkg.dev/whisper-poc-485210/qwen-tts/qwen-tts:v1'
+
+  # Deploy to Cloud Run
+  - name: 'gcr.io/cloud-builders/gcloud'
+    args:
+      - 'run'
+      - 'deploy'
+      - 'qwen-tts'
+      - '--image'
+      - 'asia-northeast1-docker.pkg.dev/whisper-poc-485210/qwen-tts/qwen-tts:v1'
+      - '--platform'
+      - 'managed'
+      - '--region'
+      - 'asia-northeast1'
+      - '--cpu'
+      - '1'
+      - '--memory'
+      - '2Gi'
+      - '--min-instances'
+      - '0'
+      - '--max-instances'
+      - '10'
+      - '--timeout'
+      - '15m'
+      - '--allow-unauthenticated'
+      - '--port'
+      - '8080'
+
+# Container images to be pushed to Artifact Registry
+images:
+  - 'asia-northeast1-docker.pkg.dev/whisper-poc-485210/qwen-tts/qwen-tts:v1'
+
+# Build timeout
+timeout: '1800s'
