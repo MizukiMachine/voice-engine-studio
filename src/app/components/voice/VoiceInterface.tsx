@@ -84,7 +84,7 @@ export default function VoiceInterface({
       });
 
       vapiRef.current.on('error', (error) => {
-        logger.error('VAPI error', { error: error?.message || error?.msg || String(error) });
+        logger.error('VAPI error', { error: error?.message || error?.msg || JSON.stringify(error) });
         const errorMessage = error?.message || error?.msg || error?.toString?.() || 'VAPI connection error';
         setError(errorMessage);
         setIsConnecting(false);
@@ -139,13 +139,13 @@ export default function VoiceInterface({
         return;
       }
 
-      // Mode 1a/1b: Start VAPI call using the token from server
+      // Mode 1a/1b: Start VAPI call using assistantId + overrides from server
       if (!vapiRef.current) {
         throw new Error('VAPI not initialized');
       }
 
-      // The server has already configured the assistant based on voiceMode
-      await vapiRef.current.start(sessionData.token);
+      // Client SDK creates the call via VAPI API using assistantId + system prompt overrides
+      await vapiRef.current.start(sessionData.assistantId, sessionData.assistantOverrides);
 
       setSessionId(sessionData.sessionId);
       onSessionStart(sessionData.sessionId);

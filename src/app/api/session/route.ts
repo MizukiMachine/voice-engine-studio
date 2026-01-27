@@ -3,10 +3,9 @@ import {
   getUserProfile,
   getUserMemorySlots,
   isSupabaseConfigured,
-  UserProfile,
   UserMemorySlot,
 } from '@/app/lib/supabase';
-import { createVapiSession, isVapiConfigured, VapiError, VoiceMode } from '@/app/lib/vapi';
+import { isVapiConfigured, getAssistantIdForMode, VapiError, VoiceMode, type AssistantOverrides } from '@/app/lib/vapi';
 import { ApiError, ErrorCodes, createErrorResponse } from '@/app/lib/errors';
 import { isValidUUID } from '@/app/lib/validation';
 import { logRequestError, getTraceId } from '@/app/lib/logger';
@@ -60,7 +59,8 @@ if (typeof setInterval !== 'undefined') {
  * {
  *   "sessionId": string,
  *   "mode": "vapi",
- *   "token": string
+ *   "assistantId": string,
+ *   "assistantOverrides": object
  * }
  *
  * Response (Mode qwen):
@@ -132,7 +132,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Mode 1a/1b: Create VAPI session
+    // Mode 1a/1b: Return assistantId + overrides for client-side VAPI SDK
     if (!isVapiConfigured()) {
       return NextResponse.json(
         createErrorResponse(ErrorCodes.VAPI_ERROR, 'VAPI is not configured'),
@@ -140,19 +140,32 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { token, sessionId } = await createVapiSession(
-      systemPrompt,
-      voiceMode,
-      {
+    const assistantId = getAssistantIdForMode(voiceMode);
+    const sessionId = randomUUID();
+
+    const assistantOverrides: AssistantOverrides = {
+      model: {
+        provider: 'openai',
+        model: 'gpt-4o-realtime',
+        messages: [
+          {
+            role: 'system',
+            content: systemPrompt,
+          },
+        ],
+      },
+      metadata: {
         userId: userId,
         userName: profile.name,
-      }
-    );
+        voiceMode,
+      },
+    };
 
     return NextResponse.json({
       sessionId,
       mode: 'vapi',
-      token,
+      assistantId,
+      assistantOverrides,
     });
   } catch (error) {
     const traceId = await getTraceId();

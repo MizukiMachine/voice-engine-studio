@@ -22,6 +22,18 @@ export interface VapiTokenResponse {
 }
 
 /**
+ * Assistant overrides for client-side VAPI SDK start()
+ */
+export interface AssistantOverrides {
+  model?: {
+    provider: string;
+    model: string;
+    messages?: Array<{ role: string; content: string }>;
+  };
+  metadata?: Record<string, string>;
+}
+
+/**
  * VAPI Error
  */
 export class VapiError extends Error {
