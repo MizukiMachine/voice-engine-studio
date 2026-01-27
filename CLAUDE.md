@@ -1,106 +1,106 @@
-# Voice Engine PoC - Claude Code 作業ガイドライン
+# Voice Engine PoC - Claude Code Work Guidelines
 
-## プロジェクト概要
+## Project Overview
 
-**目的**: iOSネイティブ/Meta Glassアプリ開発の前段として、APIの疎通確認とバックエンドロジックの検証を行うWebベースのPoC
+**Purpose**: Web-based PoC for API connectivity verification and backend logic validation as a precursor to iOS Native / Meta Glass app development
 
-**設計思想**: Client is Thin, Server is Fat
-- クライアント: Debug Console（音声/模擬データ送信、レスポンス確認）
-- サーバー: Core Logic（記憶、判断、ツール実行の完全集約）
-- **必須**: ネイティブアプリ移行時にAPIサーバーを修正なしで利用できる設計
+**Design Philosophy**: Client is Thin, Server is Fat
+- Client: Debug Console (voice/mock data transmission, response verification)
+- Server: Core Logic (complete aggregation of memory, decision-making, tool execution)
+- **Mandatory**: Design that allows API server to be used without modification when migrating to native apps
 
-## ログ駆動開発 (Log-Driven Development)
+## Log-Driven Development
 
-### 概要
+### Overview
 
-このプロジェクトでは「ログ駆動開発」を採用する。すべての実装作業は、作業ログとして記録しながら進める。
+This project adopts "Log-Driven Development." All implementation work should proceed while recording as work logs.
 
-### ログの目的
+### Purpose of Logs
 
-1. **一貫性の維持**: 過去のやり取りや決定事項がブレないようにする
-2. **追跡可能性**: 何をいつ実装したか、なぜその決定をしたかを明確にする
-3. **引き継ぎ**: 新しいセッションでも文脈を失わずに作業を継続できる
-4. **デバッグ**: 問題発生時に実装経緯を遡れる
+1. **Maintain Consistency**: Prevent drift from past discussions and decisions
+2. **Traceability**: Clarify what was implemented when, and why decisions were made
+3. **Handoff**: Continue work without losing context even in new sessions
+4. **Debugging**: Trace back implementation history when problems occur
 
-### ログの構造
+### Log Structure
 
 ```
 docs/
-├── ARCHITECTURE.md          # システム構成・技術スタック
-├── IMPLEMENTATION_PLAN.md   # 実装計画（Issue分解・DAG）
-├── API_SPECIFICATION.md     # API仕様書
+├── ARCHITECTURE.md          # System architecture, tech stack
+├── IMPLEMENTATION_PLAN.md   # Implementation plan (Issue breakdown, DAG)
+├── API_SPECIFICATION.md     # API specification
 └── logs/
-    ├── YYYY-MM-DD-001.md    # 日次作業ログ（連番）
+    ├── YYYY-MM-DD-001.md    # Daily work log (sequential)
     ├── YYYY-MM-DD-002.md
     └── ...
 ```
 
-### 作業ログのフォーマット
+### Work Log Format
 
-各作業ログファイルは以下の形式で記載する：
+Each work log file should be written in the following format:
 
 ```markdown
-# 作業ログ: YYYY-MM-DD-NNN
+# Work Log: YYYY-MM-DD-NNN
 
-## セッション情報
-- 開始時刻: HH:MM
-- 対象Phase/Issue: Phase X, Issue #Y
+## Session Information
+- Start Time: HH:MM
+- Target Phase/Issue: Phase X, Issue #Y
 
-## 作業目標
-- 本セッションで達成すること
+## Work Goals
+- What to achieve in this session
 
-## 実装内容
+## Implementation Content
 
-### 1. [作業項目]
-- 実装したファイル: `path/to/file.ts`
-- 変更内容の概要
-- 重要な決定事項とその理由
+### 1. [Work Item]
+- Implemented file: `path/to/file.ts`
+- Overview of changes
+- Important decisions and reasons
 
-### 2. [作業項目]
+### 2. [Work Item]
 ...
 
-## 発生した問題と解決策
-- 問題: XXX
-- 解決策: YYY
+## Problems Encountered and Solutions
+- Problem: XXX
+- Solution: YYY
 
-## 次回への申し送り
-- 未完了タスク
-- 注意点
+## Handoff to Next Session
+- Unfinished tasks
+- Points to note
 
-## 作成・更新ファイル一覧
-- `path/to/file1.ts` - 新規作成
-- `path/to/file2.ts` - 更新
+## Created/Updated File List
+- `path/to/file1.ts` - Created
+- `path/to/file2.ts` - Updated
 ```
 
-### 作業開始時のルーティン
+### Pre-Work Routine
 
-1. `docs/logs/` に新しいログファイルを作成
-2. 前回のログを確認し、申し送り事項を把握
-3. 本セッションの作業目標を記載
-4. 実装を開始
+1. Create new log file in `docs/logs/`
+2. Check previous log and understand handoff items
+3. Document work goals for this session
+4. Start implementation
 
-### 作業終了時のルーティン
+### Post-Work Routine
 
-1. 実装内容をログに記録
-2. 発生した問題と解決策を記載
-3. 次回への申し送りを記載
-4. 作成・更新ファイル一覧を更新
+1. Record implementation content in log
+2. Document problems encountered and solutions
+3. Document handoff to next session
+4. Update created/updated file list
 
-## 優先度ルール
+## Priority Rules
 
-- **High**: サーバーサイドロジック（API, DB, Webhook）の完成度
-- **High**: シミュレータ機能によるバックエンドロジックの網羅的テスト
-- **Low**: UIデザイン（開発者用管理画面レベルでOK）
+- **High**: Completion of server-side logic (API, DB, Webhook)
+- **High**: Comprehensive testing of backend logic through simulator functionality
+- **Low**: UI design (developer admin console level is acceptable)
 
-## 厳守事項
+## Strict Rules
 
-> **strict_rule**: Web固有のハック（スリープ対策等）に工数を使わず、APIの疎通確認に集中すること
+> **strict_rule**: Do not spend effort on web-specific hacks (sleep prevention, etc.), focus on API connectivity verification
 
-- ブラウザForeground前提で動作確認
-- WakeLock/黒画面対策は実装しない
-- UIは開発者用管理画面レベルでOK
+- Assume browser foreground for operation verification
+- Do not implement WakeLock/black screen prevention
+- UI at developer admin console level is acceptable
 
-## 技術スタック
+## Tech Stack
 
 | Layer | Technology | Purpose |
 |-------|------------|---------|
@@ -112,16 +112,16 @@ docs/
 | External APIs | Google Calendar, Docs, Geocoding | Tool execution |
 | Deployment | Cloud Run | Serverless container |
 
-## ディレクトリ構造
+## Directory Structure
 
 ```
 voice-engine-studio/
-├── CLAUDE.md                 # このファイル
+├── CLAUDE.md                 # This file
 ├── docs/
-│   ├── ARCHITECTURE.md       # システム構成図
-│   ├── IMPLEMENTATION_PLAN.md # 実装計画
-│   ├── API_SPECIFICATION.md  # API仕様
-│   └── logs/                 # 作業ログ
+│   ├── ARCHITECTURE.md       # System architecture diagram
+│   ├── IMPLEMENTATION_PLAN.md # Implementation plan
+│   ├── API_SPECIFICATION.md  # API specification
+│   └── logs/                 # Work logs
 ├── src/
 │   └── app/
 │       ├── page.tsx          # Main debug console
@@ -159,49 +159,49 @@ voice-engine-studio/
 └── types/
 ```
 
-## 環境変数
+## Environment Variables
 
 ```bash
 # ============================================================
-# 公開しても安全（クライアントで使用 - NEXT_PUBLIC_* プレフィックス）
+# Safe to make public (client-side - NEXT_PUBLIC_* prefix)
 # ============================================================
 
-# Supabase (Anon Key はRLSで保護、公開前提)
+# Supabase (Anon Key is protected by RLS, public by design)
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
 
-# App URL (デプロイ先URL)
+# App URL (deployment URL)
 NEXT_PUBLIC_APP_URL=
 
 # ============================================================
-# 絶対に公開禁止（サーバーサイドのみ）
+# MUST NOT BE MADE PUBLIC (server-side only)
 # ============================================================
 
-# Supabase (Service Role Key - RLSをバイパス、絶対に公開禁止)
+# Supabase (Service Role Key - bypasses RLS, never public)
 SUPABASE_SERVICE_ROLE_KEY=
 
-# Google Cloud (OAuth認証情報 - 絶対に公開禁止)
+# Google Cloud (OAuth credentials - never public)
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 GOOGLE_REFRESH_TOKEN=
 GOOGLE_MAPS_API_KEY=
 
-# OpenAI (API Key - 絶対に公開禁止)
+# OpenAI (API Key - never public)
 OPENAI_API_KEY=
 ```
 
-### Supabase Edge Functions用シークレット
+### Secrets for Supabase Edge Functions
 
-Edge Functions内で使用する環境変数は、Supabaseシークレットとして別途設定が必要:
+Environment variables used in Edge Functions need to be set separately as Supabase secrets:
 
 ```bash
-# Supabase CLIでシークレット設定
+# Set secrets with Supabase CLI
 supabase secrets set OPENAI_API_KEY=sk-xxx
 ```
 
-## OpenAI Realtime API 統合
+## OpenAI Realtime API Integration
 
-### アーキテクチャ
+### Architecture
 
 ```
 ┌─────────────────┐         WebRTC (SDP)         ┌──────────────────────┐
@@ -219,19 +219,19 @@ supabase secrets set OPENAI_API_KEY=sk-xxx
 └─────────────────┘                                └──────────────────────┘
 ```
 
-### セッションフロー
+### Session Flow
 
-1. **クライアント** → `POST /api/session` → サーバー
-2. **サーバー** → `POST https://api.openai.com/v1/realtime/sessions` → OpenAI
-3. **OpenAI** → `{ client_secret, model }` → サーバー
-4. **サーバー** → `{ sessionId, clientSecret, model }` → クライアント
-5. **クライアント**: WebRTC PeerConnection 確立
-6. **クライアント** → SDP Offer → OpenAI Realtime API
-7. **OpenAI** → SDP Answer → クライアント
-8. **会話開始**: 音声ストリーム双方向通信
-9. **関数呼び出し**: Data Channel経由で`/api/tools/*`にルーティング
+1. **Client** → `POST /api/session` → Server
+2. **Server** → `POST https://api.openai.com/v1/realtime/sessions` → OpenAI
+3. **OpenAI** → `{ client_secret, model }` → Server
+4. **Server** → `{ sessionId, clientSecret, model }` → Client
+5. **Client**: Establish WebRTC PeerConnection
+6. **Client** → SDP Offer → OpenAI Realtime API
+7. **OpenAI** → SDP Answer → Client
+8. **Start Conversation**: Bidirectional audio stream communication
+9. **Function Call**: Route to `/api/tools/*` via Data Channel
 
-### 関数呼び出し (Function Calling)
+### Function Calling
 
 ```
 OpenAI → (response.function_call_arguments.done)
