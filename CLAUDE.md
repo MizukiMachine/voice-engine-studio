@@ -104,18 +104,18 @@ docs/
 
 | Layer | Technology | Purpose |
 |-------|------------|---------|
-| Framework | Next.js 15 (App Router) | SSR, API Routes |
+| Framework | Next.js 16 (App Router) | SSR, API Routes |
 | Language | TypeScript 5.x | Type safety |
 | UI | React 19, Tailwind CSS | Simple debug UI |
-| Audio (Client) | Picovoice Web (WASM) | WakeWord, Voiceprint |
-| Voice AI | VAPI.ai | GPT-4o, Vision, TTS/STT |
+| Voice AI | OpenAI Realtime API (Direct) | GPT-4o, TTS/STT, Function Calling |
 | Database | Supabase PostgreSQL | user_profiles, user_memories |
 | External APIs | Google Calendar, Docs, Geocoding | Tool execution |
+| Deployment | Cloud Run | Serverless container |
 
 ## ディレクトリ構造
 
 ```
-voice-engine-full/
+voice-engine-studio/
 ├── CLAUDE.md                 # このファイル
 ├── docs/
 │   ├── ARCHITECTURE.md       # システム構成図
@@ -126,33 +126,36 @@ voice-engine-full/
 │   └── app/
 │       ├── page.tsx          # Main debug console
 │       ├── api/
-│       │   ├── session/route.ts
-│       │   ├── webhooks/
-│       │   │   └── call-ended/route.ts
+│       │   ├── session/route.ts       # OpenAI Realtime session creation
 │       │   ├── tools/
-│       │   │   ├── calendar/route.ts
-│       │   │   ├── docs/route.ts
-│       │   │   ├── location/route.ts
-│       │   │   └── memo/route.ts
+│       │   │   ├── calendar/route.ts  # Google Calendar integration
+│       │   │   ├── docs/route.ts      # Google Docs integration
+│       │   │   ├── location/route.ts  # Maps/Geocoding integration
+│       │   │   └── memo/route.ts      # User memory slots
 │       │   ├── simulate/
-│       │   │   ├── location/route.ts
+│       │   │   ├── location/route.ts  # Location simulator
 │       │   │   └── notification/route.ts
-│       │   └── cockpit/
-│       │       ├── enroll/route.ts
-│       │       ├── users/route.ts
-│       │       └── select/route.ts
+│       │   ├── cockpit/
+│       │   │   ├── enroll/route.ts    # User enrollment
+│       │   │   ├── users/route.ts     # User list
+│       │   │   └── select/route.ts    # User selection
+│       │   └── health/route.ts        # Health check
 │       ├── components/
 │       │   ├── cockpit/
 │       │   ├── voice/
+│       │   │   └── VoiceInterface.tsx # WebRTC client for OpenAI Realtime
 │       │   ├── simulator/
 │       │   └── log/
 │       └── lib/
 │           ├── supabase.ts
-│           └── vapi.ts
+│           ├── logger.ts
+│           └── errors.ts
 ├── supabase/
 │   └── functions/
 │       └── extract-facts/
 │           └── index.ts
+├── Dockerfile                # Cloud Run deployment
+├── cloudbuild.yaml           # Cloud Build configuration
 └── types/
 ```
 
@@ -163,27 +166,16 @@ voice-engine-full/
 # 公開しても安全（クライアントで使用 - NEXT_PUBLIC_* プレフィックス）
 # ============================================================
 
-# VAPI (Public Key はクライアント接続用、公開前提)
-NEXT_PUBLIC_VAPI_PUBLIC_KEY=
-
 # Supabase (Anon Key はRLSで保護、公開前提)
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
 
-# Picovoice (Access Key はWASM用、公開前提)
-NEXT_PUBLIC_PICOVOICE_ACCESS_KEY=
-
-# App URL (デプロイ先URL - Webhook設定等で使用)
+# App URL (デプロイ先URL)
 NEXT_PUBLIC_APP_URL=
 
 # ============================================================
 # 絶対に公開禁止（サーバーサイドのみ）
 # ============================================================
-
-# VAPI (Private Key - 絶対に公開禁止)
-VAPI_PRIVATE_KEY=
-VAPI_ASSISTANT_ID=
-# VAPI_WEBHOOK_SECRET=  # Webhook署名検証用（本番時に追加）
 
 # Supabase (Service Role Key - RLSをバイパス、絶対に公開禁止)
 SUPABASE_SERVICE_ROLE_KEY=
@@ -205,4 +197,48 @@ Edge Functions内で使用する環境変数は、Supabaseシークレットと�
 ```bash
 # Supabase CLIでシークレット設定
 supabase secrets set OPENAI_API_KEY=sk-xxx
+```
+
+## OpenAI Realtime API 統合
+
+### アーキテクチャ
+
+```
+┌─────────────────┐         WebRTC (SDP)         ┌──────────────────────┐
+│   Browser       │◄────────────────────────────►│   OpenAI Realtime    │
+│   Client        │      (Data Channel)          │      API Server      │
+└────────┬────────┘                                └──────────────────────┘
+         │                                                 │
+         │                                                 │
+         │ REST API                                        │ Function Call
+         │                                                 │ (via Data Channel)
+         ▼                                                 ▼
+┌─────────────────┐         Tool Execution        ┌──────────────────────┐
+│  Next.js API    │◄──────────────────────────────│  External Services   │
+│   /api/tools/*  │                                │  (Calendar/Docs/etc) │
+└─────────────────┘                                └──────────────────────┘
+```
+
+### セッションフロー
+
+1. **クライアント** → `POST /api/session` → サーバー
+2. **サーバー** → `POST https://api.openai.com/v1/realtime/sessions` → OpenAI
+3. **OpenAI** → `{ client_secret, model }` → サーバー
+4. **サーバー** → `{ sessionId, clientSecret, model }` → クライアント
+5. **クライアント**: WebRTC PeerConnection 確立
+6. **クライアント** → SDP Offer → OpenAI Realtime API
+7. **OpenAI** → SDP Answer → クライアント
+8. **会話開始**: 音声ストリーム双方向通信
+9. **関数呼び出し**: Data Channel経由で`/api/tools/*`にルーティング
+
+### 関数呼び出し (Function Calling)
+
+```
+OpenAI → (response.function_call_arguments.done)
+       → { call_id, name, arguments }
+       → Client → /api/tools/{name}
+       → External API
+       → Response → Client
+       → (conversation.item.create + response.create)
+       → OpenAI
 ```

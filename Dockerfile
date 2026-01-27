@@ -1,6 +1,6 @@
 # ============================================================
 # Voice Engine Studio - Dockerfile for Cloud Run
-# REQUIREMENTS_v3: Cloud Run deployment with ONNX Runtime
+# OpenAI Realtime API Direct Integration
 # ============================================================
 
 # Build stage
@@ -29,12 +29,6 @@ RUN npm run build
 FROM node:20-alpine AS runtime
 
 WORKDIR /app
-
-# Install Python for ONNX Runtime (Qwen TTS)
-RUN apk add --no-cache python3 py3-pip
-
-# Install ONNX Runtime
-RUN pip3 install --no-cache-dir onnxruntime>=1.16.0 numpy
 
 # Create non-root user
 RUN addgroup -g 1001 -S nodejs && \
