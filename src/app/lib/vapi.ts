@@ -6,6 +6,11 @@
 const VAPI_API_URL = 'https://api.vapi.ai';
 
 /**
+ * Voice modes supported by the system
+ */
+export type VoiceMode = 'vapi-native' | 'kuroshiro' | 'qwen' | 'hybrid';
+
+/**
  * VAPI Session Token Response
  */
 export interface VapiTokenResponse {
@@ -36,17 +41,45 @@ export function isVapiConfigured(): boolean {
 }
 
 /**
- * Get VAPI configuration for web calls (uses public key)
+ * Get the appropriate Assistant ID for a given voice mode
+ *
+ * This function maps voice modes to their corresponding VAPI Assistant IDs.
+ * Each mode uses a different assistant with specific TTS configuration.
+ *
+ * @param mode - The voice mode to use
+ * @returns The VAPI Assistant ID for the mode
+ * @throws VapiError if the required assistant ID is not configured
  */
-function getVapiWebConfig() {
+export function getAssistantIdForMode(mode: VoiceMode): string {
+  const assistantIdMap: Record<VoiceMode, string> = {
+    'vapi-native': process.env.VAPI_ASSISTANT_ID_NATIVE || process.env.VAPI_ASSISTANT_ID || '',
+    'kuroshiro': process.env.VAPI_ASSISTANT_ID_KUROSHIRO || '',
+    'qwen': process.env.VAPI_ASSISTANT_ID_QWEN || '',
+    'hybrid': process.env.VAPI_ASSISTANT_ID_HYBRID || '',
+  };
+
+  const assistantId = assistantIdMap[mode];
+
+  if (!assistantId) {
+    throw new VapiError(
+      `VAPI_ASSISTANT_ID_${mode.toUpperCase()} is not configured for mode: ${mode}`,
+      500
+    );
+  }
+
+  return assistantId;
+}
+
+/**
+ * Get VAPI configuration for web calls (uses public key)
+ * @param mode - The voice mode to use (determines which assistant ID to use)
+ */
+function getVapiWebConfig(mode: VoiceMode = 'vapi-native') {
   const publicKey = process.env.NEXT_PUBLIC_VAPI_PUBLIC_KEY;
-  const assistantId = process.env.VAPI_ASSISTANT_ID;
+  const assistantId = getAssistantIdForMode(mode);
 
   if (!publicKey) {
     throw new VapiError('NEXT_PUBLIC_VAPI_PUBLIC_KEY is not configured', 500);
-  }
-  if (!assistantId) {
-    throw new VapiError('VAPI_ASSISTANT_ID is not configured', 500);
   }
   return { publicKey, assistantId };
 }
@@ -66,12 +99,17 @@ function getVapiPrivateKey(): string {
  * Create a VAPI session with custom system prompt
  * Returns a token that the client can use to connect
  * Note: Uses PUBLIC key for /call/web endpoint
+ *
+ * @param systemPrompt - Custom system prompt for the assistant
+ * @param mode - Voice mode to use (determines which assistant is used)
+ * @param metadata - Optional metadata to attach to the session
  */
 export async function createVapiSession(
   systemPrompt: string,
+  mode: VoiceMode = 'vapi-native',
   metadata?: Record<string, string>
 ): Promise<VapiTokenResponse> {
-  const { publicKey, assistantId } = getVapiWebConfig();
+  const { publicKey, assistantId } = getVapiWebConfig(mode);
 
   // Create a call with the assistant
   // The system prompt override is passed as part of the assistant overrides
@@ -95,7 +133,10 @@ export async function createVapiSession(
           ],
         },
       },
-      metadata: metadata || {},
+      metadata: {
+        ...metadata,
+        voiceMode: mode,
+      },
     }),
   });
 

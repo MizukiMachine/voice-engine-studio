@@ -6,7 +6,7 @@ import {
   UserProfile,
   UserMemory,
 } from '@/app/lib/supabase';
-import { createVapiSession, isVapiConfigured, VapiError } from '@/app/lib/vapi';
+import { createVapiSession, isVapiConfigured, VapiError, VoiceMode } from '@/app/lib/vapi';
 import { ApiError, ErrorCodes, createErrorResponse } from '@/app/lib/errors';
 import { isValidUUID } from '@/app/lib/validation';
 
@@ -14,12 +14,30 @@ import { isValidUUID } from '@/app/lib/validation';
  * POST /api/session
  * Create a new voice session with VAPI
  * Injects user memories into the system prompt
+ *
+ * Request body:
+ * {
+ *   "userId": string,        // Required: User UUID
+ *   "voiceMode": "vapi-native" | "kuroshiro" | "qwen" | "hybrid"  // Optional: default "vapi-native"
+ * }
  */
 export async function POST(request: NextRequest) {
   try {
     // Parse request body
     const body = await request.json();
-    const { userId } = body;
+    const { userId, voiceMode = 'vapi-native' as VoiceMode } = body;
+
+    // Validate voice mode
+    const validModes: VoiceMode[] = ['vapi-native', 'kuroshiro', 'qwen', 'hybrid'];
+    if (!validModes.includes(voiceMode)) {
+      return NextResponse.json(
+        createErrorResponse(
+          ErrorCodes.INVALID_REQUEST,
+          `voiceMode must be one of: ${validModes.join(', ')}`
+        ),
+        { status: 400 }
+      );
+    }
 
     // Validate request
     if (!userId || !isValidUUID(userId)) {
@@ -60,11 +78,15 @@ export async function POST(request: NextRequest) {
     // Build system prompt with user context
     const systemPrompt = buildSystemPrompt(profile, memories);
 
-    // Create VAPI session
-    const { token, sessionId } = await createVapiSession(systemPrompt, {
-      userId: userId,
-      userName: profile.name,
-    });
+    // Create VAPI session with the specified voice mode
+    const { token, sessionId } = await createVapiSession(
+      systemPrompt,
+      voiceMode,
+      {
+        userId: userId,
+        userName: profile.name,
+      }
+    );
 
     // Return session info
     return NextResponse.json({

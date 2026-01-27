@@ -100,11 +100,14 @@ export default function VoiceInterface({
     setError(null);
 
     try {
-      // First, get the system prompt with user context from our API
+      // Request session with voice mode from our API
       const res = await fetch('/api/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: user.id }),
+        body: JSON.stringify({
+          userId: user.id,
+          voiceMode,
+        }),
       });
 
       if (!res.ok) {
@@ -114,29 +117,9 @@ export default function VoiceInterface({
 
       const sessionData = await res.json();
 
-      // Start VAPI call with the assistant
-      const assistantId = process.env.NEXT_PUBLIC_VAPI_ASSISTANT_ID;
-      if (!assistantId) {
-        throw new Error('VAPI_ASSISTANT_ID is not configured');
-      }
-
-      await vapiRef.current.start(assistantId, {
-        model: {
-          provider: 'openai',
-          model: 'gpt-5.1',
-          messages: [
-            {
-              role: 'system',
-              content: buildSystemPrompt(user.name),
-            },
-          ],
-        },
-        metadata: {
-          userId: user.id,
-          userName: user.name,
-          voiceMode,
-        },
-      });
+      // Start VAPI call using the token from server
+      // The server has already configured the assistant based on voiceMode
+      await vapiRef.current.start(sessionData.token);
 
       onSessionStart(sessionData.sessionId);
 
@@ -302,22 +285,4 @@ export default function VoiceInterface({
       </div>
     </div>
   );
-}
-
-/**
- * Build system prompt for the user
- */
-function buildSystemPrompt(userName: string): string {
-  return `あなたは${userName}さんの個人アシスタントです。
-親しみやすく、丁寧な日本語で会話してください。
-ユーザーの質問に答えたり、タスクを手伝ったりします。
-
-利用可能なツール:
-- calendar_action: Google Calendarで予定を確認・作成
-- docs_action: Google Docsでドキュメントを作成・編集
-- memo_action: ユーザーが覚えておいてほしいことを保存
-- map_action: 現在位置の情報を取得
-
-ユーザーが「覚えておいて」「メモして」などと言った場合は、memo_actionツールを使用してください。
-位置情報が必要な場合は、map_actionツールを使用してください。`;
 }

@@ -66,3 +66,6 @@ qwen-tts.pid
 .qwen-server.log
 
 settings.json
+
+# Notes (not for version control)
+日本語発音.md
