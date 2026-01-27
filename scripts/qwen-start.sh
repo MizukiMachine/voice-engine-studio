@@ -23,9 +23,12 @@ echo ""
 if [ -f "$PID_FILE" ]; then
     PID=$(cat "$PID_FILE")
     if ps -p "$PID" > /dev/null 2>&1; then
-        echo -e "${YELLOW}Server is already running (PID: $PID)${NC}"
-        echo "Use './scripts/qwen-stop.sh' to stop it first."
-        exit 1
+        echo -e "${GREEN}Server is already running (PID: $PID)${NC}"
+        echo "Reusing existing server. Use './scripts/qwen-stop.sh' to restart."
+        # Keep this process alive so concurrently doesn't kill Next.js
+        # Wait until the Qwen server process exits
+        tail --pid="$PID" -f /dev/null 2>/dev/null || wait "$PID" 2>/dev/null || true
+        exit 0
     else
         # Remove stale PID file
         rm "$PID_FILE"
@@ -76,6 +79,11 @@ if ps -p "$SERVER_PID" > /dev/null 2>&1; then
     echo ""
     echo "Logs: .qwen-server.log"
     echo "Stop: ./scripts/qwen-stop.sh"
+
+    # Keep this script alive so concurrently can manage the lifecycle.
+    # When concurrently sends SIGINT/SIGTERM (Ctrl+C), forward to the server.
+    trap "kill $SERVER_PID 2>/dev/null; rm -f $PID_FILE; exit 0" INT TERM
+    tail --pid="$SERVER_PID" -f /dev/null 2>/dev/null || wait "$SERVER_PID" 2>/dev/null || true
 else
     echo -e "${RED}✗ Failed to start server${NC}"
     rm "$PID_FILE"

@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "dev:all": "concurrently \"npm run dev\" \"npm run qwen:start\"",
+    "dev": "./scripts/dev-cleanup.sh && next dev",
+    "dev:all": "./scripts/dev-cleanup.sh && concurrently --kill-others-on-fail --names next,qwen --prefix-colors blue,magenta \"next dev\" \"npm run qwen:start\"",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
