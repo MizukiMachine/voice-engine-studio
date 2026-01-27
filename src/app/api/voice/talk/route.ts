@@ -44,9 +44,14 @@ interface TalkResponse {
 
 /**
  * Convert base64 to ArrayBuffer
+ * Handles both raw base64 and Data URL format (data:audio/webm;base64,...)
  */
 function base64ToArrayBuffer(base64: string): ArrayBuffer {
-  const binaryString = atob(base64);
+  // Remove Data URL prefix if present
+  const base64Data = base64.includes(',') ? base64.split(',')[1]! : base64;
+
+  // Decode base64
+  const binaryString = atob(base64Data);
   const bytes = new Uint8Array(binaryString.length);
   for (let i = 0; i < binaryString.length; i++) {
     bytes[i] = binaryString.charCodeAt(i);
@@ -79,8 +84,9 @@ async function transcribeAudio(audioBuffer: ArrayBuffer, mimeType: string = 'aud
   const audioMimeType = mimeType || 'audio/webm';
   // Determine file extension from MIME type
   const ext = audioMimeType.includes('webm') ? 'webm' :
-              audioMimeType.includes('mp4') ? 'm4a' :
-              audioMimeType.includes('wav') ? 'wav' : 'webm';
+              audioMimeType.includes('mp4') ? 'mp4' :
+              audioMimeType.includes('wav') ? 'wav' :
+              audioMimeType.includes('ogg') ? 'ogg' : 'webm';
 
   formData.append('file', new Blob([audioBuffer], { type: audioMimeType }), `audio.${ext}`);
   formData.append('model', 'whisper-1');
