@@ -40,12 +40,6 @@ export default function Home() {
             <p className="text-sm text-zinc-500">Debug Console</p>
           </div>
           <div className="flex items-center gap-4">
-            <a
-              href="/tts-demo"
-              className="rounded bg-purple-600 px-3 py-1 text-sm text-white hover:bg-purple-700"
-            >
-              TTS Demo
-            </a>
             {selectedUser && (
               <div className="text-right">
                 <div className="text-sm text-zinc-500">Active User</div>

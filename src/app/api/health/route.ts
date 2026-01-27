@@ -1,13 +1,11 @@
 /**
  * GET /api/health
  * Health check endpoint for Cloud Run
- * REQUIREMENTS_v3: Observability (X-Trace-ID logging)
  */
 
 import { NextResponse } from 'next/server';
 import { isSupabaseConfigured } from '@/app/lib/supabase';
-import { isVapiConfigured } from '@/app/lib/vapi';
-import { logInfo, logRequestComplete, logRequestStart, getTraceId } from '@/app/lib/logger';
+import { logRequestComplete, logRequestStart, getTraceId } from '@/app/lib/logger';
 
 export async function GET() {
   const startTime = Date.now();
@@ -21,7 +19,7 @@ export async function GET() {
     traceId,
     services: {
       supabase: isSupabaseConfigured(),
-      vapi: isVapiConfigured(),
+      openai: !!process.env.OPENAI_API_KEY,
     },
     version: process.env.npm_package_version || '0.1.0',
     environment: process.env.NODE_ENV || 'development',

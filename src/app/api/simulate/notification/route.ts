@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { sendMessageToSession, isVapiConfigured, VapiError } from '@/app/lib/vapi';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
 import { logRequestError } from '@/app/lib/logger';
 
@@ -10,7 +9,9 @@ type NotificationType = 'message' | 'calendar' | 'reminder' | 'alert' | 'custom'
 
 /**
  * POST /api/simulate/notification
- * Simulate a notification and inject it into active VAPI session
+ * Simulate a notification and store context for active session
+ *
+ * TODO: Phase 3 - Inject notification context into OpenAI Realtime session via data channel
  */
 export async function POST(request: NextRequest) {
   try {
@@ -29,14 +30,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         createErrorResponse(ErrorCodes.INVALID_REQUEST, 'content is required'),
         { status: 400 }
-      );
-    }
-
-    // Check if VAPI is configured
-    if (!isVapiConfigured()) {
-      return NextResponse.json(
-        createErrorResponse(ErrorCodes.VAPI_ERROR, 'VAPI is not configured'),
-        { status: 500 }
       );
     }
 
@@ -77,28 +70,21 @@ export async function POST(request: NextRequest) {
 
     message += `\nユーザーにこの通知を自然に伝えてください。`;
 
-    // Send message to active session
-    await sendMessageToSession(sessionId, message);
-
+    // TODO: Phase 3 - Send context to active OpenAI Realtime session
+    // For now, return the constructed message for debugging
     return NextResponse.json({
       success: true,
-      message: 'Notification injected',
+      message: 'Notification context prepared',
       notification: {
         type: notificationType,
         title,
         content,
         appName,
       },
+      contextMessage: message,
     });
   } catch (error) {
     logRequestError('/api/simulate/notification', 'POST', error instanceof Error ? error : { message: String(error) });
-
-    if (error instanceof VapiError) {
-      return NextResponse.json(
-        createErrorResponse(ErrorCodes.VAPI_ERROR, error.message),
-        { status: error.statusCode }
-      );
-    }
 
     return NextResponse.json(
       createErrorResponse(ErrorCodes.INTERNAL_ERROR, 'Failed to simulate notification'),

@@ -3,10 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "SKIP_QWEN_CLEANUP=true ./scripts/dev-cleanup.sh && next dev",
-    "dev:all": "./scripts/dev-cleanup.sh && concurrently --kill-others-on-fail --names next,qwen --prefix-colors blue,magenta \"next dev\" \"npm run qwen:start\"",
-    "dev:clean": "./scripts/dev-cleanup.sh",
-    "dev:restart": "./scripts/dev-cleanup.sh && npm run dev:all",
+    "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -20,14 +17,10 @@
     "db:reset": "npx supabase db reset",
     "db:types": "npx supabase gen types typescript --local > types/database.ts",
     "supabase:start": "npx supabase start",
-    "supabase:stop": "npx supabase stop",
-    "qwen:start": "./scripts/qwen-start.sh",
-    "qwen:stop": "./scripts/qwen-stop.sh",
-    "qwen:status": "cat .qwen-server.pid 2>/dev/null && ps -p $(cat .qwen-server.pid) > /dev/null 2>&1 && echo 'Running' || echo 'Stopped'"
+    "supabase:stop": "npx supabase stop"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.91.0",
-    "@vapi-ai/web": "^2.5.2",
     "next": "16.1.4",
     "react": "19.2.3",
     "react-dom": "19.2.3"
@@ -38,7 +31,6 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "concurrently": "^9.2.1",
     "eslint": "^9",
     "eslint-config-next": "16.1.4",
     "eslint-config-prettier": "^10.1.8",

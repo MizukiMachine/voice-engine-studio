@@ -1,13 +1,10 @@
 'use client';
 
-import { useState, useCallback, useEffect, useRef } from 'react';
-import Vapi from '@vapi-ai/web';
+import { useState, useCallback } from 'react';
 import { User, Message } from '@/app/types';
-import { VoiceModeSelector, VoiceMode, VoiceModeBadge } from './VoiceModeSelector';
-import { PushToTalkButton } from './PushToTalkButton';
 import { createClientLogger } from '@/app/lib/logger-client';
 
-const logger = createClientLogger('vapi-client');
+const logger = createClientLogger('voice');
 
 interface VoiceInterfaceProps {
   user: User | null;
@@ -27,77 +24,7 @@ export default function VoiceInterface({
   const [isMuted, setIsMuted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [voiceMode, setVoiceMode] = useState<VoiceMode>('1b');
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const vapiRef = useRef<Vapi | null>(null);
-
-  // Initialize VAPI instance
-  useEffect(() => {
-    const publicKey = process.env.NEXT_PUBLIC_VAPI_PUBLIC_KEY;
-    if (publicKey && !vapiRef.current) {
-      vapiRef.current = new Vapi(publicKey);
-
-      // Set up event listeners
-      vapiRef.current.on('call-start', () => {
-        logger.info('VAPI call started');
-        setIsActive(true);
-        setIsConnecting(false);
-      });
-
-      vapiRef.current.on('call-end', () => {
-        logger.info('VAPI call ended');
-        setIsActive(false);
-        setIsSpeaking(false);
-        onSessionEnd();
-      });
-
-      vapiRef.current.on('speech-start', () => {
-        setIsSpeaking(true);
-      });
-
-      vapiRef.current.on('speech-end', () => {
-        setIsSpeaking(false);
-      });
-
-      vapiRef.current.on('message', (message) => {
-        logger.debug('VAPI message', { type: message.type });
-
-        // Handle different message types
-        if (message.type === 'transcript') {
-          const role = message.role === 'assistant' ? 'assistant' : 'user';
-          if (message.transcriptType === 'final') {
-            onMessage({
-              id: `${role}-${Date.now()}`,
-              role,
-              content: message.transcript,
-              timestamp: new Date(),
-            });
-          }
-        } else if (message.type === 'function-call') {
-          onMessage({
-            id: `tool-${Date.now()}`,
-            role: 'system',
-            content: `Tool called: ${message.functionCall?.name}`,
-            timestamp: new Date(),
-          });
-        }
-      });
-
-      vapiRef.current.on('error', (error) => {
-        logger.error('VAPI error', { error: error?.message || error?.msg || JSON.stringify(error) });
-        const errorMessage = error?.message || error?.msg || error?.toString?.() || 'VAPI connection error';
-        setError(errorMessage);
-        setIsConnecting(false);
-        setIsActive(false);
-      });
-    }
-
-    return () => {
-      if (vapiRef.current) {
-        vapiRef.current.stop();
-      }
-    };
-  }, [onSessionEnd, onMessage]);
 
   const startSession = useCallback(async () => {
     if (!user) return;
@@ -106,14 +33,10 @@ export default function VoiceInterface({
     setError(null);
 
     try {
-      // Request session with voice mode from our API
       const res = await fetch('/api/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: user.id,
-          voiceMode,
-        }),
+        body: JSON.stringify({ userId: user.id }),
       });
 
       if (!res.ok) {
@@ -122,54 +45,34 @@ export default function VoiceInterface({
       }
 
       const sessionData = await res.json();
-
-      // Mode 3 (qwen): Set session state for Push-to-Talk
-      if (sessionData.mode === 'qwen') {
-        setSessionId(sessionData.sessionId);
-        setIsActive(true);
-        setIsConnecting(false);
-        onSessionStart(sessionData.sessionId);
-
-        onMessage({
-          id: `sys-${Date.now()}`,
-          role: 'system',
-          content: `Session started for ${user.name} (Mode: ${voiceMode}) - Push to Talk`,
-          timestamp: new Date(),
-        });
-        return;
-      }
-
-      // Mode 1a/1b: Start VAPI call using assistantId + overrides from server
-      if (!vapiRef.current) {
-        throw new Error('VAPI not initialized');
-      }
-
-      // Client SDK creates the call via VAPI API using assistantId + system prompt overrides
-      await vapiRef.current.start(sessionData.assistantId, sessionData.assistantOverrides);
-
       setSessionId(sessionData.sessionId);
+      setIsActive(true);
+      setIsConnecting(false);
       onSessionStart(sessionData.sessionId);
+
+      logger.info('Session started', { sessionId: sessionData.sessionId });
 
       onMessage({
         id: `sys-${Date.now()}`,
         role: 'system',
-        content: `Session started for ${user.name} (Mode: ${voiceMode})`,
+        content: `Session started for ${user.name}`,
         timestamp: new Date(),
       });
+
+      // TODO: Phase 3 - OpenAI Realtime API WebRTC connection will be established here
 
     } catch (err) {
       logger.error('Session start error', { error: err instanceof Error ? err.message : String(err) });
       setError(err instanceof Error ? err.message : 'Unknown error');
       setIsConnecting(false);
     }
-  }, [user, onSessionStart, onMessage, voiceMode]);
+  }, [user, onSessionStart, onMessage]);
 
   const endSession = useCallback(() => {
-    if (vapiRef.current) {
-      vapiRef.current.stop();
-    }
+    // TODO: Phase 3 - Close WebRTC connection here
     setIsActive(false);
     setIsMuted(false);
+    setIsSpeaking(false);
     setSessionId(null);
 
     onMessage({
@@ -178,72 +81,22 @@ export default function VoiceInterface({
       content: 'Session ended',
       timestamp: new Date(),
     });
-  }, [onMessage]);
 
-  // Push-to-Talk handlers for Mode 3
-  const handleTalkResponse = useCallback((userTranscript: string, assistantResponse: string) => {
-    onMessage({
-      id: `user-${Date.now()}`,
-      role: 'user',
-      content: userTranscript,
-      timestamp: new Date(),
-    });
-
-    onMessage({
-      id: `assistant-${Date.now()}`,
-      role: 'assistant',
-      content: assistantResponse,
-      timestamp: new Date(),
-    });
-  }, [onMessage]);
-
-  const handleTalkStart = useCallback(() => {
-    onMessage({
-      id: `sys-${Date.now()}`,
-      role: 'system',
-      content: 'Recording started...',
-      timestamp: new Date(),
-    });
-  }, [onMessage]);
-
-  const handleTalkEnd = useCallback(() => {
-    onMessage({
-      id: `sys-${Date.now()}`,
-      role: 'system',
-      content: 'Recording finished',
-      timestamp: new Date(),
-    });
-  }, [onMessage]);
+    onSessionEnd();
+  }, [onMessage, onSessionEnd]);
 
   const toggleMute = useCallback(() => {
-    if (vapiRef.current) {
-      const newMuted = !isMuted;
-      vapiRef.current.setMuted(newMuted);
-      setIsMuted(newMuted);
+    const newMuted = !isMuted;
+    setIsMuted(newMuted);
+    // TODO: Phase 3 - Mute/unmute WebRTC audio track
 
-      onMessage({
-        id: `sys-${Date.now()}`,
-        role: 'system',
-        content: newMuted ? 'Microphone muted' : 'Microphone unmuted',
-        timestamp: new Date(),
-      });
-    }
-  }, [isMuted, onMessage]);
-
-  const handleModeChange = useCallback((mode: VoiceMode) => {
-    if (isActive) {
-      // Don't allow mode change during active session
-      setError('Please end the current session before changing mode');
-      return;
-    }
-    setVoiceMode(mode);
     onMessage({
       id: `sys-${Date.now()}`,
       role: 'system',
-      content: `Voice mode changed to ${mode}`,
+      content: newMuted ? 'Microphone muted' : 'Microphone unmuted',
       timestamp: new Date(),
     });
-  }, [isActive, onMessage]);
+  }, [isMuted, onMessage]);
 
   return (
     <div className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
@@ -252,20 +105,7 @@ export default function VoiceInterface({
       </h2>
 
       <div className="space-y-4">
-        {/* Voice Mode Selector - Always visible */}
-        <div className="rounded bg-zinc-50 p-3 dark:bg-zinc-800/50">
-          <VoiceModeSelector
-            currentMode={voiceMode}
-            onModeChange={handleModeChange}
-            showDescription={false}
-            className="mb-2"
-          />
-          <div className="text-xs text-zinc-500 dark:text-zinc-400">
-            Current: <VoiceModeBadge mode={voiceMode} />
-          </div>
-        </div>
-
-        {/* User Info - Only show when user is selected */}
+        {/* User Info */}
         {user ? (
           <div className="rounded bg-zinc-100 p-3 dark:bg-zinc-800">
             <div className="text-sm text-zinc-500">Current User</div>
@@ -296,22 +136,6 @@ export default function VoiceInterface({
             >
               {isConnecting ? 'Connecting...' : user ? 'Start Session' : 'Select User First'}
             </button>
-          ) : voiceMode === 'qwen' ? (
-            <>
-              <PushToTalkButton
-                sessionId={sessionId}
-                disabled={false}
-                onTalkResponse={handleTalkResponse}
-                onStart={handleTalkStart}
-                onEnd={handleTalkEnd}
-              />
-              <button
-                onClick={endSession}
-                className="flex-1 rounded bg-red-600 py-3 text-white hover:bg-red-700"
-              >
-                End Session
-              </button>
-            </>
           ) : (
             <>
               <button

@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { sendMessageToSession, isVapiConfigured, VapiError } from '@/app/lib/vapi';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
 import { isValidCoordinates } from '@/app/lib/validation';
 import { logRequestError } from '@/app/lib/logger';
 
 /**
  * POST /api/simulate/location
- * Simulate a location update and inject context into active VAPI session
+ * Simulate a location update and store context for active session
+ *
+ * TODO: Phase 3 - Inject location context into OpenAI Realtime session via data channel
  */
 export async function POST(request: NextRequest) {
   try {
@@ -29,14 +30,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check if VAPI is configured
-    if (!isVapiConfigured()) {
-      return NextResponse.json(
-        createErrorResponse(ErrorCodes.VAPI_ERROR, 'VAPI is not configured'),
-        { status: 500 }
-      );
-    }
-
     // Build location context message
     let message = `[システム通知] ユーザーの現在地が更新されました。`;
     if (placeName) {
@@ -45,27 +38,20 @@ export async function POST(request: NextRequest) {
     message += `\n座標: 緯度 ${latitude}, 経度 ${longitude}`;
     message += `\nこの情報を会話に自然に活用してください。`;
 
-    // Send message to active session
-    await sendMessageToSession(sessionId, message);
-
+    // TODO: Phase 3 - Send context to active OpenAI Realtime session
+    // For now, return the constructed message for debugging
     return NextResponse.json({
       success: true,
-      message: 'Location context injected',
+      message: 'Location context prepared',
       location: {
         latitude,
         longitude,
         placeName,
       },
+      contextMessage: message,
     });
   } catch (error) {
     logRequestError('/api/simulate/location', 'POST', error instanceof Error ? error : { message: String(error) });
-
-    if (error instanceof VapiError) {
-      return NextResponse.json(
-        createErrorResponse(ErrorCodes.VAPI_ERROR, error.message),
-        { status: error.statusCode }
-      );
-    }
 
     return NextResponse.json(
       createErrorResponse(ErrorCodes.INTERNAL_ERROR, 'Failed to simulate location'),
