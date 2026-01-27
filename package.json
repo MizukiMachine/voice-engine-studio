@@ -3,9 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
+    "dev": "dotenvx run --convention=nextjs -- next dev",
+    "dev:plain": "next dev",
+    "build": "dotenvx run --convention=nextjs -- next build",
+    "build:plain": "next build",
+    "start": "dotenvx run --convention=nextjs -- next start",
+    "start:plain": "next start",
     "lint": "eslint",
     "lint:fix": "eslint --fix",
     "format": "prettier --write .",
@@ -17,7 +20,10 @@
     "db:reset": "npx supabase db reset",
     "db:types": "npx supabase gen types typescript --local > types/database.ts",
     "supabase:start": "npx supabase start",
-    "supabase:stop": "npx supabase stop"
+    "supabase:stop": "npx supabase stop",
+    "dotenvx:encrypt": "dotenvx encrypt",
+    "dotenvx:decrypt": "dotenvx decrypt",
+    "dotenvx:set": "dotenvx set"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.91.0",
@@ -26,6 +32,7 @@
     "react-dom": "19.2.3"
   },
   "devDependencies": {
+    "@dotenvx/dotenvx": "^1.52.0",
     "@tailwindcss/postcss": "^4",
     "@types/jest": "^30.0.0",
     "@types/node": "^20",
