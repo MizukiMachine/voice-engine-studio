@@ -12,7 +12,8 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
-import { sessionStore } from '../session/route';
+import { isSupabaseConfigured } from '@/app/lib/supabase';
+import { sessionStore } from '@/app/api/session/route';
 
 // OpenAI API
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
@@ -58,7 +59,7 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   let binary = '';
   for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
+    binary += String.fromCharCode(bytes[i]!);
   }
   return btoa(binary);
 }
@@ -188,7 +189,7 @@ export async function POST(request: NextRequest) {
     const session = sessionStore.get(sessionId);
     if (!session) {
       return NextResponse.json(
-        createErrorResponse(ErrorCodes.NOT_FOUND, 'Session not found or expired. Please start a new session.'),
+        createErrorResponse(ErrorCodes.SESSION_NOT_FOUND, 'Session not found or expired. Please start a new session.'),
         { status: 404 }
       );
     }

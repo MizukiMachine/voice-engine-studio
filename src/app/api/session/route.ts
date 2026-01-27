@@ -9,16 +9,63 @@ import {
 import { createVapiSession, isVapiConfigured, VapiError, VoiceMode } from '@/app/lib/vapi';
 import { ApiError, ErrorCodes, createErrorResponse } from '@/app/lib/errors';
 import { isValidUUID } from '@/app/lib/validation';
+import { randomUUID } from 'crypto';
+
+/**
+ * Session store for Mode 3 (in-memory, for PoC)
+ * In production, use Redis or similar
+ */
+interface VoiceSession {
+  sessionId: string;
+  userId: string;
+  systemPrompt: string;
+  createdAt: number;
+}
+
+// Shared session store (imported by /api/voice/talk)
+export const sessionStore = new Map<string, VoiceSession>();
+
+/**
+ * Cleanup sessions older than 1 hour
+ */
+function cleanupOldSessions() {
+  const oneHour = 60 * 60 * 1000;
+  const now = Date.now();
+
+  for (const [sessionId, session] of sessionStore.entries()) {
+    if (now - session.createdAt > oneHour) {
+      sessionStore.delete(sessionId);
+    }
+  }
+}
+
+// Run cleanup every 10 minutes
+if (typeof setInterval !== 'undefined') {
+  setInterval(cleanupOldSessions, 10 * 60 * 1000);
+}
 
 /**
  * POST /api/session
- * Create a new voice session with VAPI
- * Injects user memories into the system prompt
+ * Create a new voice session
+ * REQUIREMENTS_v3: Supports Mode 1a, 1b, and qwen (Mode 3)
  *
  * Request body:
  * {
- *   "userId": string,        // Required: User UUID
+ *   "userId": string,
  *   "voiceMode": "1a" | "1b" | "qwen"  // Optional: default "1b"
+ * }
+ *
+ * Response (Mode 1a/1b):
+ * {
+ *   "sessionId": string,
+ *   "mode": "vapi",
+ *   "token": string
+ * }
+ *
+ * Response (Mode qwen):
+ * {
+ *   "sessionId": string,
+ *   "mode": "qwen"
  * }
  */
 export async function POST(request: NextRequest) {
@@ -39,7 +86,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Validate request
+    // Validate userId
     if (!userId || !isValidUUID(userId)) {
       return NextResponse.json(
         createErrorResponse(ErrorCodes.INVALID_REQUEST, 'userId must be a valid UUID'),
@@ -47,7 +94,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check if Supabase is configured
+    // Check Supabase
     if (!isSupabaseConfigured()) {
       return NextResponse.json(
         createErrorResponse(ErrorCodes.SUPABASE_ERROR, 'Supabase is not configured'),
@@ -55,15 +102,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check if VAPI is configured
-    if (!isVapiConfigured()) {
-      return NextResponse.json(
-        createErrorResponse(ErrorCodes.VAPI_ERROR, 'VAPI is not configured'),
-        { status: 500 }
-      );
-    }
-
-    // Get user profile from Supabase
+    // Get user profile
     const profile = await getUserProfile(userId);
     if (!profile) {
       return NextResponse.json(
@@ -72,13 +111,34 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Get user memory slots (fixed 10 slots - REQUIREMENTS_v3)
+    // Get user memory slots (REQUIREMENTS_v3)
     const memorySlots = await getUserMemorySlots(userId);
-
-    // Build system prompt with user context
     const systemPrompt = buildSystemPrompt(profile, memorySlots);
 
-    // Create VAPI session with the specified voice mode
+    // Mode 3 (qwen): Create session for /api/voice/talk
+    if (voiceMode === 'qwen') {
+      const sessionId = randomUUID();
+      sessionStore.set(sessionId, {
+        sessionId,
+        userId,
+        systemPrompt,
+        createdAt: Date.now(),
+      });
+
+      return NextResponse.json({
+        sessionId,
+        mode: 'qwen',
+      });
+    }
+
+    // Mode 1a/1b: Create VAPI session
+    if (!isVapiConfigured()) {
+      return NextResponse.json(
+        createErrorResponse(ErrorCodes.VAPI_ERROR, 'VAPI is not configured'),
+        { status: 500 }
+      );
+    }
+
     const { token, sessionId } = await createVapiSession(
       systemPrompt,
       voiceMode,
@@ -88,10 +148,10 @@ export async function POST(request: NextRequest) {
       }
     );
 
-    // Return session info
     return NextResponse.json({
-      token,
       sessionId,
+      mode: 'vapi',
+      token,
     });
   } catch (error) {
     console.error('Session creation error:', error);
@@ -120,7 +180,7 @@ export async function POST(request: NextRequest) {
 /**
  * Build system prompt with user profile and memory slots (REQUIREMENTS_v3)
  */
-function buildSystemPrompt(profile: UserProfile, memorySlots: UserMemorySlot[]): string {
+function buildSystemPrompt(profile: { name: string }, memorySlots: UserMemorySlot[]): string {
   const basePrompt = `あなたは${profile.name}さんの個人アシスタントです。
 親しみやすく、丁寧な日本語で会話してください。
 ユーザーの質問に答えたり、タスクを手伝ったりします。
