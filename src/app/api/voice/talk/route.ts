@@ -29,7 +29,8 @@ const QWEN_TTS_URL = process.env.QWEN_TTS_URL || 'http://127.0.0.1:8000';
  */
 interface TalkRequest {
   sessionId: string;
-  audio: string; // base64 encoded WAV
+  audio: string; // base64 encoded audio
+  mimeType?: string; // MIME type of the audio (e.g., audio/webm, audio/mp4)
 }
 
 /**
@@ -68,13 +69,20 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 /**
  * Transcribe audio using Whisper API
  */
-async function transcribeAudio(audioBuffer: ArrayBuffer): Promise<string> {
+async function transcribeAudio(audioBuffer: ArrayBuffer, mimeType: string = 'audio/webm'): Promise<string> {
   if (!OPENAI_API_KEY) {
     throw new Error('OPENAI_API_KEY is not configured');
   }
 
   const formData = new FormData();
-  formData.append('file', new Blob([audioBuffer], { type: 'audio/wav' }), 'audio.wav');
+  // Use the actual MIME type from the client, fallback to audio/webm
+  const audioMimeType = mimeType || 'audio/webm';
+  // Determine file extension from MIME type
+  const ext = audioMimeType.includes('webm') ? 'webm' :
+              audioMimeType.includes('mp4') ? 'm4a' :
+              audioMimeType.includes('wav') ? 'wav' : 'webm';
+
+  formData.append('file', new Blob([audioBuffer], { type: audioMimeType }), `audio.${ext}`);
   formData.append('model', 'whisper-1');
   formData.append('language', 'ja');
 
@@ -161,7 +169,7 @@ async function generateSpeech(text: string): Promise<ArrayBuffer> {
 export async function POST(request: NextRequest) {
   try {
     const body: TalkRequest = await request.json();
-    const { sessionId, audio } = body;
+    const { sessionId, audio, mimeType } = body;
 
     // Validate request
     if (!sessionId) {
@@ -197,7 +205,7 @@ export async function POST(request: NextRequest) {
 
     // Step 1: STT - Transcribe audio using Whisper
     const audioBuffer = base64ToArrayBuffer(audio);
-    const userTranscript = await transcribeAudio(audioBuffer);
+    const userTranscript = await transcribeAudio(audioBuffer, mimeType);
 
     // Step 2: LLM - Generate response using GPT-4o
     const assistantResponse = await generateResponse(userTranscript, session.systemPrompt);

@@ -21,6 +21,7 @@ export function PushToTalkButton({
   const [isProcessing, setIsProcessing] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mimeTypeRef = useRef<string>('');
   const audioChunksRef = useRef<Blob[]>([]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -29,8 +30,20 @@ export function PushToTalkButton({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
 
-      const mediaRecorder = new MediaRecorder(stream);
+      // Determine supported MIME type (prefer webm, fallback to mp4, then default)
+      let mimeType = 'audio/webm;codecs=opus';
+      if (!MediaRecorder.isTypeSupported(mimeType)) {
+        mimeType = 'audio/mp4';
+        if (!MediaRecorder.isTypeSupported(mimeType)) {
+          mimeType = ''; // Use browser default
+        }
+      }
+
+      const mediaRecorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
+      mimeTypeRef.current = mediaRecorder.mimeType || 'audio/webm';
       audioChunksRef.current = [];
 
       mediaRecorder.ondataavailable = (event) => {
@@ -63,7 +76,7 @@ export function PushToTalkButton({
       });
 
       // Create audio blob and convert to base64
-      const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/wav' });
+      const audioBlob = new Blob(audioChunksRef.current, { type: mimeTypeRef.current });
       const arrayBuffer = await audioBlob.arrayBuffer();
       const base64Audio = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)));
 
@@ -78,6 +91,7 @@ export function PushToTalkButton({
         body: JSON.stringify({
           sessionId,
           audio: base64Audio,
+          mimeType: mimeTypeRef.current,
         }),
       });
 
