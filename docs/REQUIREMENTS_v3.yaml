@@ -1,0 +1,271 @@
+# ============================================================
+# Voice Engine PoC v3.1
+# ============================================================
+# 目的: iOS / Meta Glass アプリ開発の前段として、
+#       音声AIバックエンドの疎通確認とロジック検証を行うWebベースPoC
+# ============================================================
+
+基本原則:
+  Thin Client:
+    desc: クライアントは録音・再生・UIのみ
+    detail:
+      - マイクから音声を取得し、サーバーに送る
+      - サーバーから返された音声を再生する
+      - UIを表示する
+    禁止事項:
+      - 音声認識 (STT)
+      - LLM呼び出し
+      - 音声合成 (TTS)
+      - 記憶の管理
+      - ツール実行の判断
+
+  Fat Server:
+    desc: 記憶・判断・音声処理・ツール実行をサーバーに集約
+
+  One API:
+    desc: Web / iOS / Meta Glass 共通のエンドポイント
+    detail:
+      - 全クライアントが同一の https://<base-url>/api/* を使う
+      - クライアント固有のエンドポイントは作らない
+      - Cloud Run にデプロイした1つのサーバーが全クライアントに対応
+
+  Native Compatibility:
+    desc: ネイティブアプリ移行時にサーバー修正不要
+    detail:
+      - Web PoC で検証した API をそのまま iOS / Meta Glass から呼ぶ
+      - VAPI SDK はクライアント側ライブラリ (Web版 / iOS版) なのでサーバーAPI共通
+
+  Foreground Only:
+    desc: ブラウザ表示状態が前提
+    detail:
+      - WakeLock / 黒画面対策は実装しない
+      - Web固有のハックに工数を使わない
+
+# ============================================================
+音声パイプライン:
+  概要: |
+    3つのモードを実装し、日本語発音品質・レイテンシ・コストを比較検証する。
+    全モードとも POST /api/session を起点とし、レスポンスの mode フィールドで
+    クライアントが接続方法を切り替える。
+
+  Route_A_VAPI経由:
+    対象: Mode 1a, 1b
+    session_flow:
+      - "1. POST /api/session { userId, voiceMode } → 記憶読み込み + System Prompt構築 + VAPI Token発行"
+      - "2. クライアントが VAPI SDK で token を使って接続 (Web: @vapi-ai/web, iOS: vapi-ios)"
+      - "3. VAPI クラウド内で STT → LLM → TTS が完結"
+      - "4. リアルタイム音声会話 (WebRTC)"
+
+    Mode_1a:
+      name: VAPI + OpenAI Realtime
+      stack: VAPI (OpenAI Realtime API 一体型)
+      stt: OpenAI Realtime (モデル内蔵)
+      llm: OpenAI Realtime (モデル内蔵)
+      tts: OpenAI Realtime (モデル内蔵)
+      objective: リアルタイムモデルの自然度と最小レイテンシの基準値
+      note: STT/LLM/TTS が単一モデル内で処理されるため最速
+
+    Mode_1b:
+      name: VAPI + ElevenLabs
+      stack: VAPI (Deepgram + GPT-4o + ElevenLabs)
+      stt: Deepgram (nova-3)
+      llm: OpenAI GPT-4o
+      tts: ElevenLabs (multilingual_v2)
+      objective: 標準SaaS構成での誤読確認（ベースライン）
+      note: ElevenLabsの日本語固有名詞誤読を再現する基準
+
+  Route_B_独立パイプライン:
+    対象: Mode 3
+    session_flow:
+      - "1. POST /api/session { userId, voiceMode: 'qwen' } → 記憶読み込み + sessionId発行"
+      - "2. クライアントが Push-to-Talk UI で録音"
+      - "3. POST /api/voice/talk { sessionId, audio } → サーバーが全処理"
+      - "4. レスポンスの音声を再生"
+
+    Mode_3:
+      name: Qwen 独立パイプライン
+      stack: Whisper API + GPT-4o + Qwen3-TTS-0.6B (ONNX)
+      stt: OpenAI Whisper API
+      llm: OpenAI GPT-4o
+      tts: Qwen3-TTS-0.6B (ONNX Runtime, CPU推論)
+      objective: 日本語特化モデルのCPU推論・完全制御の検証
+      future:
+        - ボイスクローン (Qwen CustomVoice)
+        - 話者切替
+        - 音声パラメータ調整
+      note: VAPI非依存。サーバーがSTT/LLM/TTS全パイプラインを実行
+
+  廃止モード:
+    Mode_2_Kuroshiro:
+      name: Kuroshiro + ElevenLabs
+      reason: |
+        VAPIの標準機能には「TTSの直前にテキスト変換サーバーを挟む」
+        仕組みがないため、Kuroshiro前処理の割り込みが困難。
+        実装コストに対して検証価値が低いと判断し廃止。
+      cleanup:
+        - "@sglkc/kuroshiro パッケージ削除"
+        - "@sglkc/kuroshiro-analyzer-kuromoji パッケージ削除"
+        - "src/app/lib/kuroshiro.ts 削除"
+        - "src/app/api/vapi/tts/route.ts 削除"
+
+# ============================================================
+モード切替 UI/UX:
+  要件:
+    - 完成した全モード (1a, 1b, 3) をワンタップで切り替えられるUI
+    - アクティブセッション中はモード切替を無効化（混乱防止）
+    - 現在のモードが視覚的に明示される（バッジ/ラベル）
+    - 各モードの簡易説明がUIから確認できる
+
+  実装方針:
+    component: VoiceModeSelector
+    location: VoiceInterface パネル上部
+    interaction:
+      - "セッション未開始: モード選択可能"
+      - "セッション中: モード表示のみ（切替不可）"
+      - "セッション終了後: 再度モード選択可能"
+    mode_labels:
+      1a: "OpenAI Realtime"
+      1b: "ElevenLabs"
+      3: "Qwen (ローカル)"
+
+  補足: |
+    Mode 3 (Qwen) は Push-to-Talk 方式のため、
+    Mode 1a/1b とはUI操作が異なる。
+    モード切替時にUIが自動的に適切な操作方法に変わること。
+    - Mode 1a/1b: Start Session → リアルタイム会話 → End Session
+    - Mode 3: Push-to-Talk ボタン → 録音 → 離すと処理 → 音声再生
+
+# ============================================================
+インフラ・コスト:
+  platform: GCP / Cloud Run
+  optimization: ONNX変換によるCPU高速推論 (Qwen3-TTS)
+  cost_control:
+    max_instances: 3
+    budget_alert: 3000円で通知設定
+  observability:
+    tracing: X-Trace-ID 付与 (全APIリクエスト)
+    logging: Cloud Logging (30日間保持)
+
+# ============================================================
+記憶システム:
+  type: 固定スロット方式 (Fixed Slot)
+  structure: 1ユーザー10スロット (各200文字)
+
+  db_schema:
+    table: user_memory_slots
+    columns:
+      id: UUID (PK, auto-generated)
+      user_id: UUID (FK → user_profiles.id, ON DELETE CASCADE)
+      slot_number: INTEGER (1-10)
+      content: TEXT (max 200文字)
+      updated_at: TIMESTAMP (auto-updated)
+    constraints:
+      - "UNIQUE(user_id, slot_number)"
+    note: 旧 user_memories テーブル (追加専用) は廃止
+
+  logic:
+    load: セッション開始時に全スロット取得 → System Prompt 冒頭に常時注入
+    update: LLMツール (memo_action) 経由で特定スロットを UPSERT
+    delete: content を空文字にセットでクリア
+
+  system_prompt_injection: |
+    ## あなたが覚えていること:
+    1. コーヒーはブラックが好き
+    2. 毎週水曜にジムに行く
+    3. (空)
+    ...
+    上記の情報を会話に自然に活用してください。
+
+# ============================================================
+APIエンドポイント:
+  session:
+    POST /api/session:
+      desc: 記憶の読み込み + 接続情報発行
+      request: "{ userId: UUID, voiceMode: '1a' | '1b' | 'qwen' }"
+      response_vapi: "{ sessionId, mode: 'vapi', token }"
+      response_qwen: "{ sessionId, mode: 'qwen' }"
+
+  voice:
+    POST /api/voice/talk:
+      desc: "Mode 3 用 Push-to-Talk (音声受信 → STT → LLM → TTS → 音声返却)"
+      request: "{ sessionId, audio: base64(WAV) }"
+      response: "{ audio: base64(WAV), userTranscript, assistantResponse }"
+
+    GET /api/tts/qwen:
+      desc: Qwen TTSサーバー状態確認 (デバッグ用)
+
+  tools:
+    POST /api/tools/calendar:
+      desc: Google Calendar 操作 (list / create)
+    POST /api/tools/docs:
+      desc: Google Docs 操作 (create / read / append)
+    POST /api/tools/location:
+      desc: 位置情報 → コンテキスト生成 (Geocoding + Places)
+    POST /api/tools/memo:
+      desc: メモリスロット更新 (UPSERT)
+      request: "{ userId, slotNumber: 1-10, content: string(max 200) }"
+
+  simulation_admin:
+    POST /api/simulate/location:
+      desc: 位置シミュレーション (GPS代替)
+    POST /api/simulate/notification:
+      desc: 通知シミュレーション (Push通知代替)
+    POST /api/cockpit/enroll:
+      desc: 声紋登録
+    GET /api/cockpit/users:
+      desc: ユーザー一覧
+    POST /api/cockpit/select:
+      desc: ユーザー選択
+
+  removed:
+    - endpoint: /api/webhooks/call-ended
+      reason: 自動Fact抽出廃止 (固定スロット方式に移行)
+    - endpoint: /api/vapi/tts
+      reason: Mode 2 (Kuroshiro) 廃止
+
+# ============================================================
+日本語発音検証:
+  test_cases:
+    - { kanji: 清水寺, reading: きよみずでら }
+    - { kanji: 金閣寺, reading: きんかくじ }
+    - { kanji: 銀閣寺, reading: ぎんかくじ }
+    - { kanji: 浅草寺, reading: せんそうじ }
+    - { kanji: 秋葉原, reading: あきはばら }
+
+  metrics:
+    - name: 発音正確度
+      method: 人間が聴いて1-5段階評価
+    - name: TTSレイテンシ
+      method: テキスト送信 → 音声返却の時間 (ms)
+    - name: E2Eレイテンシ
+      method: 発話終了 → 応答音声開始の時間
+      target: 2秒以内
+
+  decision: テスト後に Mode 1a / 1b / 3 から本番モードを決定
+
+# ============================================================
+技術スタック:
+  backend: Next.js 15 (App Router)
+  language: TypeScript 5.x
+  database: Supabase (PostgreSQL)
+  orchestration: VAPI.ai (Mode 1a, 1b のみ)
+  stt: OpenAI Whisper API (Mode 3)
+  llm: OpenAI GPT-4o
+  tts_vapi: OpenAI Realtime (1a), ElevenLabs (1b)
+  tts_local: Qwen3-TTS-0.6B (ONNX Runtime, Mode 3)
+  ui: React 19 + Tailwind CSS (開発者用デバッグUI)
+  deploy: GCP Cloud Run
+
+# ============================================================
+優先順位:
+  high:
+    - Qwen3-TTS の ONNX変換と Cloud Run 疎通
+    - 10スロット固定メモリの DB実装
+    - POST /api/voice/talk エンドポイント実装
+    - モード切替 UI (VoiceModeSelector)
+    - Web Cockpit (デバッグログ表示画面)
+    - 日本語発音の比較検証
+  low:
+    - UIデザイン詳細
+    - Picovoice統合 (WakeWord / Voiceprint)
+    - Meta Glass 固有のカメラ連携
