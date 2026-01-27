@@ -13,7 +13,14 @@ PROJECT_NAME="$(basename "$PROJECT_DIR")"
 NEXT_PORT=${NEXT_PORT:-3000}
 QWEN_PORT=${QWEN_PORT:-8000}
 
+# Set SKIP_QWEN_CLEANUP=true to preserve Qwen TTS server during cleanup
+# Useful for development where Qwen runs as a persistent service
+SKIP_QWEN_CLEANUP=${SKIP_QWEN_CLEANUP:-false}
+
 echo "[cleanup] 🔥 Aggressive cleanup for $PROJECT_NAME"
+if [ "$SKIP_QWEN_CLEANUP" = true ]; then
+  echo "[cleanup] ⚠️  SKIP_QWEN_CLEANUP=true - preserving Qwen TTS server"
+fi
 echo ""
 
 # --- 1. Kill ALL Next.js processes for this project (by command line) ---
@@ -35,31 +42,47 @@ else
 fi
 
 # --- 2. Kill ALL Qwen TTS server processes for this project ---
-echo "[cleanup] Killing Qwen TTS server processes..."
-QWEN_PIDS=$(ps aux | grep -E "qwen_tts_server.py" | grep -v grep | awk '{print $2}' || true)
-if [ -n "$QWEN_PIDS" ]; then
-  echo "[cleanup]   Found Qwen PIDs: $QWEN_PIDS"
-  echo "$QWEN_PIDS" | xargs -r kill 2>/dev/null || true
-  sleep 1
-  # Force kill any survivors
+# Skip if SKIP_QWEN_CLEANUP=true (persistent service mode)
+if [ "$SKIP_QWEN_CLEANUP" = true ]; then
+  echo "[cleanup] Skipping Qwen TTS server cleanup (persistent mode)"
+else
+  echo "[cleanup] Killing Qwen TTS server processes..."
   QWEN_PIDS=$(ps aux | grep -E "qwen_tts_server.py" | grep -v grep | awk '{print $2}' || true)
   if [ -n "$QWEN_PIDS" ]; then
-    echo "[cleanup]   Force killing: $QWEN_PIDS"
-    echo "$QWEN_PIDS" | xargs -r kill -9 2>/dev/null || true
+    echo "[cleanup]   Found Qwen PIDs: $QWEN_PIDS"
+    echo "$QWEN_PIDS" | xargs -r kill 2>/dev/null || true
+    sleep 1
+    # Force kill any survivors
+    QWEN_PIDS=$(ps aux | grep -E "qwen_tts_server.py" | grep -v grep | awk '{print $2}' || true)
+    if [ -n "$QWEN_PIDS" ]; then
+      echo "[cleanup]   Force killing: $QWEN_PIDS"
+      echo "$QWEN_PIDS" | xargs -r kill -9 2>/dev/null || true
+    fi
+  else
+    echo "[cleanup]   No Qwen processes found"
   fi
-else
-  echo "[cleanup]   No Qwen processes found"
 fi
 
 # --- 3. Kill any process holding our ports (final sweep) ---
+# Respect SKIP_QWEN_CLEANUP for Qwen port
 echo "[cleanup] Port sweep..."
-for PORT in $NEXT_PORT $QWEN_PORT; do
+for PORT in $NEXT_PORT; do
   PORT_PIDS=$(lsof -ti:"$PORT" 2>/dev/null || true)
   if [ -n "$PORT_PIDS" ]; then
     echo "[cleanup]   Port $PORT held by PIDs: $PORT_PIDS - killing"
     echo "$PORT_PIDS" | xargs -r kill -9 2>/dev/null || true
   fi
 done
+
+if [ "$SKIP_QWEN_CLEANUP" = false ]; then
+  for PORT in $QWEN_PORT; do
+    PORT_PIDS=$(lsof -ti:"$PORT" 2>/dev/null || true)
+    if [ -n "$PORT_PIDS" ]; then
+      echo "[cleanup]   Port $PORT held by PIDs: $PORT_PIDS - killing"
+      echo "$PORT_PIDS" | xargs -r kill -9 2>/dev/null || true
+    fi
+  done
+fi
 
 # --- 4. Remove ALL Next.js lock files ---
 echo "[cleanup] Removing lock files..."

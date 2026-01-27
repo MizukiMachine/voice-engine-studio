@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "./scripts/dev-cleanup.sh && next dev",
+    "dev": "SKIP_QWEN_CLEANUP=true ./scripts/dev-cleanup.sh && next dev",
     "dev:all": "./scripts/dev-cleanup.sh && concurrently --kill-others-on-fail --names next,qwen --prefix-colors blue,magenta \"next dev\" \"npm run qwen:start\"",
     "dev:clean": "./scripts/dev-cleanup.sh",
     "dev:restart": "./scripts/dev-cleanup.sh && npm run dev:all",
