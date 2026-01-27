@@ -2,9 +2,9 @@
  * VAPI Custom TTS Webhook Handler
  *
  * Routes TTS requests to the appropriate provider based on voiceMode:
- * - kuroshiro: Kuroshiro kanji→kana preprocessing + OpenAI TTS (PCM)
+ * - 1a: OpenAI Realtime (handled by VAPI natively, not routed here)
+ * - 1b: OpenAI TTS → PCM for VAPI
  * - qwen: Local Qwen3-TTS server (WAV→PCM conversion)
- * - hybrid: Kuroshiro preprocessing + OpenAI TTS (PCM)
  *
  * VAPI Custom TTS Requirements:
  * - Format: Raw PCM (no container)
@@ -13,12 +13,11 @@
  * - Endianness: Little-endian
  * - Channels: Mono (1 channel)
  *
- * Reference: Issues #16, #17, #18
+ * Reference: REQUIREMENTS_v3.yaml
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { ApiError, ErrorCodes, createErrorResponse } from '@/app/lib/errors';
-import { convertWithFallback } from '@/app/lib/kuroshiro';
 
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 const QWEN_TTS_URL = process.env.QWEN_TTS_URL || 'http://127.0.0.1:8000';
@@ -118,7 +117,6 @@ async function generateWithQwen(text: string): Promise<ArrayBuffer> {
       throw new ApiError(ErrorCodes.QWEN_ERROR, response.status, err.detail || 'Qwen TTS failed');
     }
 
-    // Qwen returns WAV - call the existing qwen route logic inline
     const wavBuffer = await response.arrayBuffer();
     return extractPcmFromWav(wavBuffer);
   } catch (error) {
@@ -209,21 +207,15 @@ export async function POST(request: NextRequest) {
       throw new ApiError(ErrorCodes.INVALID_REQUEST, 400, 'Text is required');
     }
 
-    const voiceMode = metadata?.voiceMode || 'kuroshiro';
+    const voiceMode = metadata?.voiceMode || '1b';
     let pcmData: ArrayBuffer;
 
     if (voiceMode === 'qwen') {
       // Route to local Qwen TTS server
       pcmData = await generateWithQwen(text);
     } else {
-      // Kuroshiro or hybrid mode: preprocess kanji → kana, then OpenAI TTS
-      let processedText = text;
-      if (voiceMode === 'kuroshiro' || voiceMode === 'hybrid') {
-        processedText = await convertWithFallback(text, 'hiragana');
-      }
-
-      // Generate PCM with OpenAI TTS (24kHz)
-      const rawPcm = await generateWithOpenAI(processedText);
+      // Mode 1a/1b: Generate PCM with OpenAI TTS (24kHz)
+      const rawPcm = await generateWithOpenAI(text);
 
       // Resample from 24kHz to 16kHz for VAPI
       pcmData = resamplePcm(rawPcm, OPENAI_PCM_SAMPLE_RATE, VAPI_SAMPLE_RATE);
@@ -276,9 +268,9 @@ export async function GET() {
       qwen: { available: qwenHealthy, format: 'wav→pcm', serverUrl: QWEN_TTS_URL },
     },
     modes: {
-      kuroshiro: { tts: 'openai', preprocessing: 'kuroshiro kanji→kana' },
+      '1a': { tts: 'openai-realtime', note: 'Handled by VAPI natively' },
+      '1b': { tts: 'openai-tts-1', preprocessing: 'none' },
       qwen: { tts: 'qwen3-tts', preprocessing: 'none (native japanese)' },
-      hybrid: { tts: 'openai', preprocessing: 'kuroshiro kanji→kana' },
     },
     output: { format: 'pcm', sampleRate: 16000, bitDepth: 16, channels: 1, endian: 'little' },
   });

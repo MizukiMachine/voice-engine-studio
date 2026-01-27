@@ -23,7 +23,7 @@ export default function VoiceInterface({
   const [isMuted, setIsMuted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [voiceMode, setVoiceMode] = useState<VoiceMode>('vapi-native');
+  const [voiceMode, setVoiceMode] = useState<VoiceMode>('1b');
   const vapiRef = useRef<Vapi | null>(null);
 
   // Initialize VAPI instance

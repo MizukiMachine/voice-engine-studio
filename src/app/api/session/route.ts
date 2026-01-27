@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   getUserProfile,
-  getUserMemories,
+  getUserMemorySlots,
   isSupabaseConfigured,
   UserProfile,
-  UserMemory,
+  UserMemorySlot,
 } from '@/app/lib/supabase';
 import { createVapiSession, isVapiConfigured, VapiError, VoiceMode } from '@/app/lib/vapi';
 import { ApiError, ErrorCodes, createErrorResponse } from '@/app/lib/errors';
@@ -18,17 +18,17 @@ import { isValidUUID } from '@/app/lib/validation';
  * Request body:
  * {
  *   "userId": string,        // Required: User UUID
- *   "voiceMode": "vapi-native" | "kuroshiro" | "qwen" | "hybrid"  // Optional: default "vapi-native"
+ *   "voiceMode": "1a" | "1b" | "qwen"  // Optional: default "1b"
  * }
  */
 export async function POST(request: NextRequest) {
   try {
     // Parse request body
     const body = await request.json();
-    const { userId, voiceMode = 'vapi-native' as VoiceMode } = body;
+    const { userId, voiceMode = '1b' as VoiceMode } = body;
 
     // Validate voice mode
-    const validModes: VoiceMode[] = ['vapi-native', 'kuroshiro', 'qwen', 'hybrid'];
+    const validModes: VoiceMode[] = ['1a', '1b', 'qwen'];
     if (!validModes.includes(voiceMode)) {
       return NextResponse.json(
         createErrorResponse(
@@ -72,11 +72,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Get user memories (latest 20)
-    const memories = await getUserMemories(userId, 20);
+    // Get user memory slots (fixed 10 slots - REQUIREMENTS_v3)
+    const memorySlots = await getUserMemorySlots(userId);
 
     // Build system prompt with user context
-    const systemPrompt = buildSystemPrompt(profile, memories);
+    const systemPrompt = buildSystemPrompt(profile, memorySlots);
 
     // Create VAPI session with the specified voice mode
     const { token, sessionId } = await createVapiSession(
@@ -118,9 +118,9 @@ export async function POST(request: NextRequest) {
 }
 
 /**
- * Build system prompt with user profile and memories
+ * Build system prompt with user profile and memory slots (REQUIREMENTS_v3)
  */
-function buildSystemPrompt(profile: UserProfile, memories: UserMemory[]): string {
+function buildSystemPrompt(profile: UserProfile, memorySlots: UserMemorySlot[]): string {
   const basePrompt = `あなたは${profile.name}さんの個人アシスタントです。
 親しみやすく、丁寧な日本語で会話してください。
 ユーザーの質問に答えたり、タスクを手伝ったりします。
@@ -128,22 +128,23 @@ function buildSystemPrompt(profile: UserProfile, memories: UserMemory[]): string
 利用可能なツール:
 - calendar_action: Google Calendarで予定を確認・作成
 - docs_action: Google Docsでドキュメントを作成・編集
-- memo_action: ユーザーが覚えておいてほしいことを保存
+- memo_action: ユーザーが覚えておいてほしいことを保存（スロット1-10を指定）
 - map_action: 現在位置の情報を取得
 - capture_image: カメラで写真を撮影（クライアント側で処理）
 
 ユーザーが「覚えておいて」「メモして」などと言った場合は、memo_actionツールを使用してください。
 位置情報が必要な場合は、map_actionツールを使用してください。`;
 
-  // Add memories if available
-  if (memories.length > 0) {
-    const memorySection = memories
-      .map((m) => `- ${m.fact}`)
+  // Build memory slots section (REQUIREMENTS_v3 format)
+  const filledSlots = memorySlots.filter((s) => s.content.trim() !== '');
+  if (filledSlots.length > 0) {
+    const memorySection = filledSlots
+      .map((s) => `${s.slot_number}. ${s.content}`)
       .join('\n');
 
     return `${basePrompt}
 
-## ${profile.name}さんについて知っていること:
+## あなたが覚えていること:
 ${memorySection}
 
 上記の情報を会話に自然に活用してください。ただし、情報を無理に言及する必要はありません。`;

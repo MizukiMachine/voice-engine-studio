@@ -3,22 +3,22 @@
 /**
  * Voice Mode Selector Component
  *
- * Allows switching between different TTS modes for A/B testing.
+ * Allows switching between different voice modes for A/B testing.
  *
- * Reference: Issue #17 - Unified dual-mode voice system
+ * Reference: REQUIREMENTS_v3.yaml
  *
  * Modes:
- * - VAPI Native: Baseline TTS (VAPI built-in)
- * - Kuroshiro: VAPI + kanji-to-kana preprocessing
- * - Qwen: Local Qwen3-TTS with native Japanese support
+ * - 1a: VAPI + OpenAI Realtime (STT/LLM/TTS一体型、最速)
+ * - 1b: VAPI + ElevenLabs (Deepgram + GPT-4o + ElevenLabs)
+ * - Qwen: 独立パイプライン Push-to-Talk (Whisper + GPT-4o + Qwen3-TTS)
  */
 
 import React from 'react';
 
 /**
- * Available voice modes
+ * Available voice modes (REQUIREMENTS_v3)
  */
-export type VoiceMode = 'vapi-native' | 'kuroshiro' | 'qwen';
+export type VoiceMode = '1a' | '1b' | 'qwen';
 
 /**
  * Voice mode configuration
@@ -31,25 +31,25 @@ export interface VoiceModeConfig {
 }
 
 /**
- * Voice mode definitions
+ * Voice mode definitions (REQUIREMENTS_v3)
  */
 export const VOICE_MODES: VoiceModeConfig[] = [
   {
-    id: 'vapi-native',
-    name: 'VAPI Native',
-    description: 'Baseline TTS (ElevenLabs/OpenAI)',
+    id: '1a',
+    name: 'OpenAI Realtime',
+    description: 'VAPI + OpenAI Realtime API (最速)',
     color: 'bg-blue-500',
   },
   {
-    id: 'kuroshiro',
-    name: 'Kuroshiro',
-    description: 'Kanji→Kana preprocessing',
-    color: 'bg-purple-500',
+    id: '1b',
+    name: 'ElevenLabs',
+    description: 'VAPI + Deepgram + GPT-4o + ElevenLabs',
+    color: 'bg-indigo-500',
   },
   {
     id: 'qwen',
-    name: 'Qwen3-TTS',
-    description: 'Local Japanese TTS',
+    name: 'Qwen (ローカル)',
+    description: 'Push-to-Talk / Whisper + GPT-4o + Qwen3-TTS',
     color: 'bg-green-500',
   },
 ];

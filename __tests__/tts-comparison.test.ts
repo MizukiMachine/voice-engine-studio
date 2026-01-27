@@ -1,13 +1,12 @@
 /**
  * TTS Provider Comparison Tests
- * Issue #17 - Unified dual-mode voice system
+ * Reference: REQUIREMENTS_v3.yaml
  *
- * Tests for comparing TTS providers (VAPI Native, Kuroshiro, Qwen)
+ * Tests for comparing TTS providers (Mode 1a, 1b, Qwen)
  */
 
 import {
   createVapiNativeTTS,
-  createKuroshiroTTS,
   createQwenTTSProvider,
 } from '../src/app/lib/voice';
 
@@ -27,14 +26,6 @@ describe('TTS Provider Comparison', () => {
       }
     });
 
-    it('Kuroshiro TTS should be available', async () => {
-      const provider = createKuroshiroTTS();
-      const available = await provider.isAvailable();
-
-      // Should be available (local library)
-      expect(available).toBe(true);
-    });
-
     it('Qwen TTS should check server availability', async () => {
       const provider = createQwenTTSProvider();
       const available = await provider.isAvailable();
@@ -48,11 +39,6 @@ describe('TTS Provider Comparison', () => {
     it('VAPI Native should have correct name', () => {
       const provider = createVapiNativeTTS();
       expect(provider.getName()).toBe('VAPI-Native');
-    });
-
-    it('Kuroshiro TTS should have correct name', () => {
-      const provider = createKuroshiroTTS();
-      expect(provider.getName()).toBe('Kuroshiro-TTS');
     });
 
     it('Qwen TTS should have correct name', () => {
@@ -72,14 +58,6 @@ describe('TTS Provider Comparison', () => {
       expect(voices).toContain('eleven_multilingual_v2');
     });
 
-    it('Kuroshiro TTS should return voices', async () => {
-      const provider = createKuroshiroTTS();
-      const voices = await provider.getVoices();
-
-      expect(Array.isArray(voices)).toBe(true);
-      expect(voices.length).toBeGreaterThan(0);
-    });
-
     it('Qwen TTS should return voices', async () => {
       const provider = createQwenTTSProvider();
       const voices = await provider.getVoices();
@@ -89,36 +67,9 @@ describe('TTS Provider Comparison', () => {
     });
   });
 
-  describe('Kuroshiro Conversion', () => {
-    it('should convert 清水寺 correctly', async () => {
-      const provider = createKuroshiroTTS();
-      const result = await provider.generate('清水寺');
-
-      expect(result).toBeDefined();
-      expect(result.audioData).toBeInstanceOf(ArrayBuffer);
-      expect(result.latency).toBeGreaterThanOrEqual(0);
-    });
-
-    it('should convert 金閣寺 correctly', async () => {
-      const provider = createKuroshiroTTS();
-      const result = await provider.generate('金閣寺');
-
-      expect(result).toBeDefined();
-      expect(result.audioData).toBeInstanceOf(ArrayBuffer);
-    });
-
-    it('should convert sentences with proper nouns', async () => {
-      const provider = createKuroshiroTTS();
-      const result = await provider.generate('清水寺に行きます');
-
-      expect(result).toBeDefined();
-      expect(result.audioData).toBeInstanceOf(ArrayBuffer);
-    });
-  });
-
   describe('VoiceMode Type', () => {
-    it('should accept valid voice modes', () => {
-      const validModes: VoiceMode[] = ['vapi-native', 'kuroshiro', 'qwen'];
+    it('should accept valid voice modes (v3)', () => {
+      const validModes: VoiceMode[] = ['1a', '1b', 'qwen'];
 
       validModes.forEach((mode) => {
         expect(mode).toBeTruthy();
@@ -141,16 +92,6 @@ describe('TTS Provider Comparison', () => {
       if (!available) {
         await expect(provider.generate('test')).rejects.toThrow();
       }
-    });
-  });
-
-  describe('Latency Measurement', () => {
-    it('Kuroshiro TTS should measure latency', async () => {
-      const provider = createKuroshiroTTS();
-      const result = await provider.generate('テスト');
-
-      expect(result.latency).toBeGreaterThanOrEqual(0);
-      expect(result.latency).toBeLessThan(10000); // Should be under 10s
     });
   });
 });

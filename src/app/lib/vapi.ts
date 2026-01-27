@@ -8,7 +8,7 @@ const VAPI_API_URL = 'https://api.vapi.ai';
 /**
  * Voice modes supported by the system
  */
-export type VoiceMode = 'vapi-native' | 'kuroshiro' | 'qwen' | 'hybrid';
+export type VoiceMode = '1a' | '1b' | 'qwen';
 
 /**
  * VAPI Session Token Response
@@ -52,10 +52,9 @@ export function isVapiConfigured(): boolean {
  */
 export function getAssistantIdForMode(mode: VoiceMode): string {
   const assistantIdMap: Record<VoiceMode, string> = {
-    'vapi-native': process.env.VAPI_ASSISTANT_ID_NATIVE || process.env.VAPI_ASSISTANT_ID || '',
-    'kuroshiro': process.env.VAPI_ASSISTANT_ID_KUROSHIRO || '',
+    '1a': process.env.VAPI_ASSISTANT_ID_1A || process.env.VAPI_ASSISTANT_ID || '',
+    '1b': process.env.VAPI_ASSISTANT_ID_1B || process.env.VAPI_ASSISTANT_ID_NATIVE || process.env.VAPI_ASSISTANT_ID || '',
     'qwen': process.env.VAPI_ASSISTANT_ID_QWEN || '',
-    'hybrid': process.env.VAPI_ASSISTANT_ID_HYBRID || '',
   };
 
   const assistantId = assistantIdMap[mode];
@@ -74,7 +73,7 @@ export function getAssistantIdForMode(mode: VoiceMode): string {
  * Get VAPI configuration for web calls (uses public key)
  * @param mode - The voice mode to use (determines which assistant ID to use)
  */
-function getVapiWebConfig(mode: VoiceMode = 'vapi-native') {
+function getVapiWebConfig(mode: VoiceMode = '1b') {
   const publicKey = process.env.NEXT_PUBLIC_VAPI_PUBLIC_KEY;
   const assistantId = getAssistantIdForMode(mode);
 
@@ -106,7 +105,7 @@ function getVapiPrivateKey(): string {
  */
 export async function createVapiSession(
   systemPrompt: string,
-  mode: VoiceMode = 'vapi-native',
+  mode: VoiceMode = '1b',
   metadata?: Record<string, string>
 ): Promise<VapiTokenResponse> {
   const { publicKey, assistantId } = getVapiWebConfig(mode);

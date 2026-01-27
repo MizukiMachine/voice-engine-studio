@@ -2,18 +2,18 @@
  * Unified Voice Provider
  *
  * Composes VAPI core functionality with switchable TTS layer.
- * Enables A/B testing of different TTS approaches.
+ * Enables A/B testing of different voice modes.
  *
- * Reference: Issue #17 - Unified dual-mode voice system
+ * Reference: REQUIREMENTS_v3.yaml
  *
  * Architecture:
- * - VAPI Core: Handles STT and LLM
- * - TTS Layer: Switchable between Native, Kuroshiro, Qwen
+ * - Mode 1a: VAPI + OpenAI Realtime (STT/LLM/TTS一体型)
+ * - Mode 1b: VAPI + ElevenLabs (Deepgram + GPT-4o + ElevenLabs)
+ * - Mode 3 (qwen): 独立パイプライン (Whisper + GPT-4o + Qwen3-TTS)
  */
 
 import { ITTSProvider, TTSConfig } from './TTSProvider';
 import { createVapiNativeTTS } from './VapiNativeTTS';
-import { createKuroshiroTTS } from './KuroshiroTTS';
 import { createQwenTTSProvider } from './QwenTTSProvider';
 import { VoiceMode } from '@/app/components/voice/VoiceModeSelector';
 
@@ -44,9 +44,9 @@ export class UnifiedVoiceProvider {
     this.ttsConfig = config.ttsConfig;
     this.ttsProviders = new Map();
 
-    // Initialize TTS providers
-    this.ttsProviders.set('vapi-native', createVapiNativeTTS());
-    this.ttsProviders.set('kuroshiro', createKuroshiroTTS());
+    // Initialize TTS providers (v3 modes)
+    this.ttsProviders.set('1a', createVapiNativeTTS());
+    this.ttsProviders.set('1b', createVapiNativeTTS());
     this.ttsProviders.set('qwen', createQwenTTSProvider());
   }
 
@@ -117,8 +117,8 @@ export class UnifiedVoiceProvider {
    */
   async getProviderStatus(): Promise<Record<VoiceMode, boolean>> {
     const status: Record<VoiceMode, boolean> = {
-      'vapi-native': false,
-      kuroshiro: false,
+      '1a': false,
+      '1b': false,
       qwen: false,
     };
 

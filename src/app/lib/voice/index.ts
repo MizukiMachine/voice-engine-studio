@@ -3,20 +3,17 @@
  *
  * Central exports for all voice provider implementations.
  *
- * Reference: Issue #17 - Unified dual-mode voice system
+ * Reference: REQUIREMENTS_v3.yaml
  */
 
 // TTS Provider Interface
 export type { ITTSProvider, TTSConfig, TTSResult } from './TTSProvider';
 export { BaseTTSProvider } from './TTSProvider';
 
-// VAPI Native TTS Provider
+// VAPI Native TTS Provider (used by Mode 1a/1b)
 export { createVapiNativeTTS, VapiNativeTTS } from './VapiNativeTTS';
 
-// Kuroshiro TTS Provider
-export { createKuroshiroTTS, KuroshiroTTS } from './KuroshiroTTS';
-
-// Qwen TTS Provider
+// Qwen TTS Provider (Mode 3)
 export { createQwenTTSProvider, QwenTTSProvider } from './QwenTTSProvider';
 
 // Unified Voice Provider

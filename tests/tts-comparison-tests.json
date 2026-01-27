@@ -2,109 +2,44 @@
   "testSuites": [
     {
       "name": "Japanese Proper Noun Pronunciation",
-      "description": "Test pronunciation accuracy for common Japanese proper nouns",
+      "description": "Test pronunciation accuracy for common Japanese proper nouns (REQUIREMENTS_v3)",
       "testCases": [
         {
           "id": "proper-noun-001",
           "input": "清水寺",
-          "expectedReadings": {
-            "vapi-native": ["Model dependent"],
-            "kuroshiro": ["きよみずでら"],
-            "qwen": ["きよみずでら"]
-          },
+          "expectedReading": "きよみずでら",
           "category": "temples"
         },
         {
           "id": "proper-noun-002",
           "input": "金閣寺",
-          "expectedReadings": {
-            "vapi-native": ["きんかくじ", "Model dependent"],
-            "kuroshiro": ["きんかくじ"],
-            "qwen": ["きんかくじ"]
-          },
+          "expectedReading": "きんかくじ",
           "category": "temples"
         },
         {
           "id": "proper-noun-003",
           "input": "銀閣寺",
-          "expectedReadings": {
-            "vapi-native": ["Model dependent"],
-            "kuroshiro": ["ぎんかくじ"],
-            "qwen": ["ぎんかくじ"]
-          },
+          "expectedReading": "ぎんかくじ",
           "category": "temples"
         },
         {
           "id": "proper-noun-004",
           "input": "浅草寺",
-          "expectedReadings": {
-            "vapi-native": ["Model dependent"],
-            "kuroshiro": ["せんそうじ"],
-            "qwen": ["せんそうじ"]
-          },
+          "expectedReading": "せんそうじ",
           "category": "temples"
         },
         {
           "id": "proper-noun-005",
-          "input": "東京",
-          "expectedReadings": {
-            "vapi-native": ["とうきょう"],
-            "kuroshiro": ["とうきょう"],
-            "qwen": ["とうきょう"]
-          },
+          "input": "秋葉原",
+          "expectedReading": "あきはばら",
           "category": "places"
-        },
-        {
-          "id": "proper-noun-006",
-          "input": "京都",
-          "expectedReadings": {
-            "vapi-native": ["きょうと"],
-            "kuroshiro": ["きょうと"],
-            "qwen": ["きょうと"]
-          },
-          "category": "places"
-        },
-        {
-          "id": "proper-noun-007",
-          "input": "渋谷",
-          "expectedReadings": {
-            "vapi-native": ["Model dependent"],
-            "kuroshiro": ["しぶや"],
-            "qwen": ["しぶや"]
-          },
-          "category": "places"
-        }
-      ]
-    },
-    {
-      "name": "Sentence with Proper Nouns",
-      "description": "Test pronunciation in full sentences",
-      "testCases": [
-        {
-          "id": "sentence-001",
-          "input": "清水寺に行きます",
-          "expectedReadings": {
-            "vapi-native": ["Model dependent"],
-            "kuroshiro": ["きよみずでらにいきます"],
-            "qwen": ["きよみずでらにいきます"]
-          },
-          "category": "sentences"
-        },
-        {
-          "id": "sentence-002",
-          "input": "金閣寺と銀閣寺を見ました",
-          "expectedReadings": {
-            "vapi-native": ["Model dependent"],
-            "kuroshiro": ["きんかくじとぎんかくじをみました"],
-            "qwen": ["きんかくじとぎんかくじをみました"]
-          },
-          "category": "sentences"
         }
       ]
     },
     {
       "name": "Latency Measurement",
-      "description": "Measure TTS generation latency",
+      "description": "Measure TTS generation latency per mode",
+      "modes": ["1a", "1b", "qwen"],
       "metrics": [
         {
           "id": "latency-001",
@@ -121,6 +56,7 @@
           "id": "latency-002",
           "metric": "endToEndLatency",
           "description": "Time from STT to TTS completion",
+          "target": "< 2s",
           "thresholds": {
             "excellent": "< 2s",
             "good": "2-3s",
@@ -136,17 +72,20 @@
       "testCases": [
         {
           "id": "availability-001",
-          "provider": "vapi-native",
-          "checks": ["NEXT_PUBLIC_VAPI_PUBLIC_KEY is set"]
+          "mode": "1a",
+          "provider": "OpenAI Realtime",
+          "checks": ["VAPI_ASSISTANT_ID_1A is set"]
         },
         {
           "id": "availability-002",
-          "provider": "kuroshiro",
-          "checks": ["Kuroshiro library loaded", "TTS API key available"]
+          "mode": "1b",
+          "provider": "ElevenLabs",
+          "checks": ["VAPI_ASSISTANT_ID_1B is set", "NEXT_PUBLIC_VAPI_PUBLIC_KEY is set"]
         },
         {
           "id": "availability-003",
-          "provider": "qwen",
+          "mode": "qwen",
+          "provider": "Qwen3-TTS",
           "checks": ["Qwen server running", "Health check endpoint responds"]
         }
       ]
@@ -166,7 +105,7 @@
     }
   },
   "summaryTemplate": {
-    "mode": "vapi-native | kuroshiro | qwen",
+    "mode": "1a | 1b | qwen",
     "pronunciationScore": "X/5",
     "latencyScore": "X/5",
     "overallScore": "X/10",
