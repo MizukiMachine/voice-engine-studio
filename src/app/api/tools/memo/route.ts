@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { upsertMemorySlot, getUserMemorySlots, isSupabaseConfigured, UserMemorySlot } from '@/app/lib/supabase';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
+import { logRequestError } from '@/app/lib/logger';
 
 /**
  * VAPI Tool Request for memo_action
@@ -144,7 +145,7 @@ export async function POST(request: NextRequest) {
       }],
     });
   } catch (error) {
-    console.error('Memo tool error:', error);
+    logRequestError('/api/tools/memo', 'POST', error instanceof Error ? error : { message: String(error) });
     return NextResponse.json(
       createErrorResponse(ErrorCodes.INTERNAL_ERROR, 'Failed to save memo'),
       { status: 500 }

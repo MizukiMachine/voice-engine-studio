@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createUserProfile, isSupabaseConfigured } from '@/app/lib/supabase';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
 import { isValidString } from '@/app/lib/validation';
+import { logRequestError } from '@/app/lib/logger';
 
 /**
  * POST /api/cockpit/enroll
@@ -33,7 +34,7 @@ export async function POST(request: NextRequest) {
       userId: profile.id,
     });
   } catch (error) {
-    console.error('Enroll error:', error);
+    logRequestError('/api/cockpit/enroll', 'POST', error instanceof Error ? error : { message: String(error) });
     return NextResponse.json(
       createErrorResponse(ErrorCodes.INTERNAL_ERROR, 'Failed to create user'),
       { status: 500 }

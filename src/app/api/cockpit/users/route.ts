@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin, isSupabaseConfigured, UserProfile } from '@/app/lib/supabase';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
+import { logError, logRequestError } from '@/app/lib/logger';
 
 /**
  * GET /api/cockpit/users
@@ -23,7 +24,7 @@ export async function GET() {
       .order('created_at', { ascending: false });
 
     if (error) {
-      console.error('Users fetch error:', error);
+      logError('Users fetch error', error as Error, { service: 'cockpit' });
       return NextResponse.json(
         createErrorResponse(ErrorCodes.SUPABASE_ERROR, 'Failed to fetch users'),
         { status: 500 }
@@ -41,7 +42,7 @@ export async function GET() {
       count: users.length,
     });
   } catch (error) {
-    console.error('Users API error:', error);
+    logRequestError('/api/cockpit/users', 'GET', error instanceof Error ? error : { message: String(error) });
     return NextResponse.json(
       createErrorResponse(ErrorCodes.INTERNAL_ERROR, 'Failed to list users'),
       { status: 500 }

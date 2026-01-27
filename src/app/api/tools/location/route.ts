@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
 import { isValidCoordinates } from '@/app/lib/validation';
+import { logRequestError } from '@/app/lib/logger';
 
 const GEOCODING_API_URL = 'https://maps.googleapis.com/maps/api/geocode/json';
 const PLACES_API_URL = 'https://maps.googleapis.com/maps/api/place/nearbysearch/json';
@@ -192,7 +193,7 @@ export async function POST(request: NextRequest) {
       }],
     });
   } catch (error) {
-    console.error('Location tool error:', error);
+    logRequestError('/api/tools/location', 'POST', error instanceof Error ? error : { message: String(error) });
     return NextResponse.json(
       createErrorResponse(ErrorCodes.INTERNAL_ERROR, 'Failed to execute location action'),
       { status: 500 }

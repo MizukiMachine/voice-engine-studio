@@ -30,6 +30,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { ApiError, ErrorCodes, createErrorResponse } from '@/app/lib/errors';
+import { logError, logRequestError } from '@/app/lib/logger';
 
 /**
  * Qwen TTS server URL (from environment variable)
@@ -273,7 +274,7 @@ async function checkServerHealth(): Promise<boolean> {
     const data = await response.json();
     return data.status === 'ok';
   } catch (error) {
-    console.error('Qwen TTS health check failed:', error);
+    logError('Qwen TTS health check failed', error instanceof Error ? error : { message: String(error) }, { service: 'qwen-tts' });
     return false;
   }
 }
@@ -413,7 +414,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Handle unexpected errors
-    console.error('Qwen TTS endpoint error:', error);
+    logRequestError('/api/tts/qwen', 'POST', error instanceof Error ? error : { message: String(error) });
     return NextResponse.json(
       createErrorResponse(
         ErrorCodes.INTERNAL_ERROR,

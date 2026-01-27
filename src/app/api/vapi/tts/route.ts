@@ -18,6 +18,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { ApiError, ErrorCodes, createErrorResponse } from '@/app/lib/errors';
+import { logRequestError } from '@/app/lib/logger';
 
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 const QWEN_TTS_URL = process.env.QWEN_TTS_URL || 'http://127.0.0.1:8000';
@@ -236,7 +237,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    console.error('VAPI Custom TTS error:', error);
+    logRequestError('/api/vapi/tts', 'POST', error instanceof Error ? error : { message: String(error) });
     return NextResponse.json(
       createErrorResponse(ErrorCodes.INTERNAL_ERROR, 'TTS generation failed'),
       { status: 500 }

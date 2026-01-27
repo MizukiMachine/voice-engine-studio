@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getUserProfile, isSupabaseConfigured } from '@/app/lib/supabase';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
 import { isValidUUID } from '@/app/lib/validation';
+import { logRequestError } from '@/app/lib/logger';
 
 /**
  * POST /api/cockpit/select
@@ -49,7 +50,7 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.error('User select error:', error);
+    logRequestError('/api/cockpit/select', 'POST', error instanceof Error ? error : { message: String(error) });
     return NextResponse.json(
       createErrorResponse(ErrorCodes.INTERNAL_ERROR, 'Failed to select user'),
       { status: 500 }

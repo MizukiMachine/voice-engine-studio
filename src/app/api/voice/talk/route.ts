@@ -12,6 +12,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
+import { logRequestError } from '@/app/lib/logger';
 import { isSupabaseConfigured } from '@/app/lib/supabase';
 import { sessionStore } from '@/app/api/session/route';
 
@@ -214,7 +215,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(responseData);
   } catch (error) {
-    console.error('Voice talk error:', error);
+    logRequestError('/api/voice/talk', 'POST', error instanceof Error ? error : { message: String(error) });
 
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
     return NextResponse.json(

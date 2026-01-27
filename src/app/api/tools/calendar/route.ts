@@ -6,6 +6,7 @@ import {
   GoogleApiError,
 } from '@/app/lib/google';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
+import { logRequestError } from '@/app/lib/logger';
 
 /**
  * VAPI Tool Request for calendar_action
@@ -140,7 +141,7 @@ export async function POST(request: NextRequest) {
       }],
     });
   } catch (error) {
-    console.error('Calendar tool error:', error);
+    logRequestError('/api/tools/calendar', 'POST', error instanceof Error ? error : { message: String(error) });
 
     if (error instanceof GoogleApiError) {
       return NextResponse.json(

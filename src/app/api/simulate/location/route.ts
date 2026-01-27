@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { sendMessageToSession, isVapiConfigured, VapiError } from '@/app/lib/vapi';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
 import { isValidCoordinates } from '@/app/lib/validation';
+import { logRequestError } from '@/app/lib/logger';
 
 /**
  * POST /api/simulate/location
@@ -57,7 +58,7 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.error('Location simulation error:', error);
+    logRequestError('/api/simulate/location', 'POST', error instanceof Error ? error : { message: String(error) });
 
     if (error instanceof VapiError) {
       return NextResponse.json(

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sendMessageToSession, isVapiConfigured, VapiError } from '@/app/lib/vapi';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
+import { logRequestError } from '@/app/lib/logger';
 
 /**
  * Notification types for simulation
@@ -90,7 +91,7 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.error('Notification simulation error:', error);
+    logRequestError('/api/simulate/notification', 'POST', error instanceof Error ? error : { message: String(error) });
 
     if (error instanceof VapiError) {
       return NextResponse.json(

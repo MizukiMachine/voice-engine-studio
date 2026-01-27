@@ -9,6 +9,7 @@ import {
 import { createVapiSession, isVapiConfigured, VapiError, VoiceMode } from '@/app/lib/vapi';
 import { ApiError, ErrorCodes, createErrorResponse } from '@/app/lib/errors';
 import { isValidUUID } from '@/app/lib/validation';
+import { logRequestError, getTraceId } from '@/app/lib/logger';
 import { randomUUID } from 'crypto';
 
 /**
@@ -154,7 +155,8 @@ export async function POST(request: NextRequest) {
       token,
     });
   } catch (error) {
-    console.error('Session creation error:', error);
+    const traceId = await getTraceId();
+    logRequestError('/api/session', 'POST', error instanceof Error ? error : { message: String(error) }, traceId);
 
     if (error instanceof VapiError) {
       return NextResponse.json(

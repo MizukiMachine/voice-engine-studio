@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createHmac } from 'crypto';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
 import { isValidUUID } from '@/app/lib/validation';
+import { logWarn, logError, logRequestError, getTraceId } from '@/app/lib/logger';
 
 /**
  * VAPI Webhook payload for call-ended event
@@ -33,7 +34,7 @@ function verifyWebhookSignature(
 ): boolean {
   // Skip verification if secret is not configured (development mode)
   if (!secret) {
-    console.warn('VAPI_WEBHOOK_SECRET not configured - skipping signature verification');
+    logWarn('VAPI_WEBHOOK_SECRET not configured - skipping signature verification', { service: 'webhook' });
     return true;
   }
 
@@ -72,7 +73,7 @@ export async function POST(request: NextRequest) {
     const webhookSecret = process.env.VAPI_WEBHOOK_SECRET;
 
     if (!verifyWebhookSignature(rawBody, signature, webhookSecret)) {
-      console.warn('Webhook signature verification failed');
+      logWarn('Webhook signature verification failed', { service: 'webhook' });
       return NextResponse.json(
         createErrorResponse(ErrorCodes.UNAUTHORIZED, 'Invalid webhook signature'),
         { status: 401 }
@@ -102,7 +103,7 @@ export async function POST(request: NextRequest) {
 
     // Skip if no userId in metadata
     if (!userId) {
-      console.warn('Webhook received without userId in metadata:', call.id);
+      logWarn('Webhook received without userId in metadata', { service: 'webhook', callId: call.id });
       return NextResponse.json(
         { success: true, message: 'Skipped: no userId in metadata' }
       );
@@ -110,7 +111,7 @@ export async function POST(request: NextRequest) {
 
     // Validate userId format
     if (!isValidUUID(userId)) {
-      console.warn('Webhook received with invalid userId format:', userId);
+      logWarn('Webhook received with invalid userId format', { service: 'webhook', userId });
       return NextResponse.json(
         { success: true, message: 'Skipped: invalid userId format' }
       );
@@ -164,7 +165,7 @@ export async function POST(request: NextRequest) {
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error('Edge Function error:', response.status, errorText);
+      logError('Edge Function error', { message: `${response.status}: ${errorText}` }, { service: 'webhook', statusCode: response.status });
       return NextResponse.json(
         createErrorResponse(ErrorCodes.INTERNAL_ERROR, 'Failed to extract facts'),
         { status: 502 }
@@ -179,7 +180,7 @@ export async function POST(request: NextRequest) {
       factsExtracted: result.factsExtracted || 0,
     });
   } catch (error) {
-    console.error('Webhook processing error:', error);
+    logRequestError('/api/webhooks/call-ended', 'POST', error instanceof Error ? error : { message: String(error) });
     return NextResponse.json(
       createErrorResponse(ErrorCodes.INTERNAL_ERROR, 'Failed to process webhook'),
       { status: 500 }
