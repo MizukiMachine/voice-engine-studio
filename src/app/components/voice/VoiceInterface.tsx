@@ -5,6 +5,9 @@ import Vapi from '@vapi-ai/web';
 import { User, Message } from '@/app/types';
 import { VoiceModeSelector, VoiceMode, VoiceModeBadge } from './VoiceModeSelector';
 import { PushToTalkButton } from './PushToTalkButton';
+import { createClientLogger } from '@/app/lib/logger-client';
+
+const logger = createClientLogger('vapi-client');
 
 interface VoiceInterfaceProps {
   user: User | null;
@@ -36,13 +39,13 @@ export default function VoiceInterface({
 
       // Set up event listeners
       vapiRef.current.on('call-start', () => {
-        console.log('VAPI call started');
+        logger.info('VAPI call started');
         setIsActive(true);
         setIsConnecting(false);
       });
 
       vapiRef.current.on('call-end', () => {
-        console.log('VAPI call ended');
+        logger.info('VAPI call ended');
         setIsActive(false);
         setIsSpeaking(false);
         onSessionEnd();
@@ -57,7 +60,7 @@ export default function VoiceInterface({
       });
 
       vapiRef.current.on('message', (message) => {
-        console.log('VAPI message:', message);
+        logger.debug('VAPI message', { type: message.type });
 
         // Handle different message types
         if (message.type === 'transcript') {
@@ -81,8 +84,9 @@ export default function VoiceInterface({
       });
 
       vapiRef.current.on('error', (error) => {
-        console.error('VAPI error:', error);
-        setError(error.message || 'VAPI connection error');
+        logger.error('VAPI error', { error: error?.message || error?.msg || String(error) });
+        const errorMessage = error?.message || error?.msg || error?.toString?.() || 'VAPI connection error';
+        setError(errorMessage);
         setIsConnecting(false);
         setIsActive(false);
       });
@@ -154,7 +158,7 @@ export default function VoiceInterface({
       });
 
     } catch (err) {
-      console.error('Session start error:', err);
+      logger.error('Session start error', { error: err instanceof Error ? err.message : String(err) });
       setError(err instanceof Error ? err.message : 'Unknown error');
       setIsConnecting(false);
     }
