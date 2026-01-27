@@ -7,8 +7,13 @@ import {
 } from '@/app/lib/supabase';
 import { ApiError, ErrorCodes, createErrorResponse } from '@/app/lib/errors';
 import { isValidUUID } from '@/app/lib/validation';
-import { logRequestError, getTraceId } from '@/app/lib/logger';
+import { logRequestError, getTraceId, createServiceLogger } from '@/app/lib/logger';
 import { randomUUID } from 'crypto';
+
+const logger = createServiceLogger('session');
+
+const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
+const REALTIME_MODEL = 'gpt-4o-realtime-preview-2024-12-17';
 
 /**
  * Session store (in-memory, for PoC)
@@ -43,8 +48,112 @@ if (typeof setInterval !== 'undefined') {
 }
 
 /**
+ * Tool definitions for OpenAI Realtime API
+ */
+const REALTIME_TOOLS = [
+  {
+    type: 'function' as const,
+    name: 'calendar_action',
+    description: 'Google Calendarで予定を確認・作成します。actionは "list"（予定一覧）または "create"（予定作成）です。',
+    parameters: {
+      type: 'object',
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['list', 'create'],
+          description: 'リスト表示か作成か',
+        },
+        summary: {
+          type: 'string',
+          description: '予定のタイトル（createの場合必須）',
+        },
+        start: {
+          type: 'string',
+          description: '開始日時（ISO 8601形式、createの場合必須）',
+        },
+        end: {
+          type: 'string',
+          description: '終了日時（ISO 8601形式、createの場合必須）',
+        },
+        description: {
+          type: 'string',
+          description: '予定の説明',
+        },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'docs_action',
+    description: 'Google Docsでドキュメントを作成・編集します。',
+    parameters: {
+      type: 'object',
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['create', 'append', 'read'],
+          description: '作成、追記、読み取りのいずれか',
+        },
+        title: {
+          type: 'string',
+          description: 'ドキュメントタイトル（createの場合必須）',
+        },
+        documentId: {
+          type: 'string',
+          description: 'ドキュメントID（append/readの場合必須）',
+        },
+        content: {
+          type: 'string',
+          description: '書き込む内容',
+        },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'memo_action',
+    description: 'ユーザーが覚えておいてほしい情報を保存します。スロット1〜10を指定します。',
+    parameters: {
+      type: 'object',
+      properties: {
+        slot_number: {
+          type: 'number',
+          description: '保存先スロット番号（1〜10）',
+        },
+        content: {
+          type: 'string',
+          description: '保存する内容（200文字以内）',
+        },
+      },
+      required: ['slot_number', 'content'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'map_action',
+    description: '座標から位置情報（住所、近隣の場所）を取得します。',
+    parameters: {
+      type: 'object',
+      properties: {
+        latitude: {
+          type: 'number',
+          description: '緯度',
+        },
+        longitude: {
+          type: 'number',
+          description: '経度',
+        },
+      },
+      required: ['latitude', 'longitude'],
+    },
+  },
+];
+
+/**
  * POST /api/session
- * Create a new voice session
+ * Create a new voice session with OpenAI Realtime API ephemeral token
  *
  * Request body:
  * {
@@ -54,7 +163,8 @@ if (typeof setInterval !== 'undefined') {
  * Response:
  * {
  *   "sessionId": string,
- *   "systemPrompt": string
+ *   "clientSecret": string,
+ *   "model": string
  * }
  */
 export async function POST(request: NextRequest) {
@@ -67,6 +177,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         createErrorResponse(ErrorCodes.INVALID_REQUEST, 'userId must be a valid UUID'),
         { status: 400 }
+      );
+    }
+
+    // Check OpenAI API key
+    if (!OPENAI_API_KEY) {
+      return NextResponse.json(
+        createErrorResponse(ErrorCodes.OPENAI_ERROR, 'OpenAI API key is not configured'),
+        { status: 500 }
       );
     }
 
@@ -91,7 +209,59 @@ export async function POST(request: NextRequest) {
     const memorySlots = await getUserMemorySlots(userId);
     const systemPrompt = buildSystemPrompt(profile, memorySlots);
 
-    // Create session
+    // Create OpenAI Realtime API session (ephemeral token)
+    const realtimeResponse = await fetch('https://api.openai.com/v1/realtime/sessions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${OPENAI_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: REALTIME_MODEL,
+        voice: 'alloy',
+        instructions: systemPrompt,
+        tools: REALTIME_TOOLS,
+        input_audio_transcription: {
+          model: 'whisper-1',
+        },
+        turn_detection: {
+          type: 'server_vad',
+          threshold: 0.5,
+          prefix_padding_ms: 300,
+          silence_duration_ms: 500,
+        },
+      }),
+    });
+
+    if (!realtimeResponse.ok) {
+      const errorText = await realtimeResponse.text();
+      logger.error(
+        'OpenAI Realtime session creation failed',
+        { message: `HTTP ${realtimeResponse.status}: ${errorText}` },
+        { httpStatus: realtimeResponse.status, response: errorText }
+      );
+      return NextResponse.json(
+        createErrorResponse(ErrorCodes.OPENAI_ERROR, `Failed to create Realtime session: ${realtimeResponse.status}`),
+        { status: 502 }
+      );
+    }
+
+    const realtimeData = await realtimeResponse.json();
+    const clientSecret = realtimeData.client_secret?.value;
+
+    if (!clientSecret) {
+      logger.error(
+        'No client_secret in Realtime response',
+        { message: 'Missing client_secret.value' },
+        { response: JSON.stringify(realtimeData) }
+      );
+      return NextResponse.json(
+        createErrorResponse(ErrorCodes.OPENAI_ERROR, 'Failed to obtain ephemeral token'),
+        { status: 502 }
+      );
+    }
+
+    // Store session locally
     const sessionId = randomUUID();
     sessionStore.set(sessionId, {
       sessionId,
@@ -100,9 +270,12 @@ export async function POST(request: NextRequest) {
       createdAt: Date.now(),
     });
 
+    logger.info('Session created', { sessionId, userId, model: REALTIME_MODEL });
+
     return NextResponse.json({
       sessionId,
-      systemPrompt,
+      clientSecret,
+      model: REALTIME_MODEL,
     });
   } catch (error) {
     const traceId = await getTraceId();
