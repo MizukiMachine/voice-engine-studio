@@ -11,7 +11,7 @@ availableSecrets:
 
 steps:
   # Create temporary .env.keys file from Secret Manager
-  - name: 'gcr.io/cloud-builders/bash'
+  - name: 'ubuntu'
     secretEnv: ['DOTENV_PRIVATE_KEY_PRODUCTION']
     entrypoint: 'bash'
     args:
@@ -19,6 +19,7 @@ steps:
       - |
         echo "DOTENV_PRIVATE_KEY=$$DOTENV_PRIVATE_KEY_PRODUCTION" > /workspace/.env.keys
         echo "Created .env.keys from Secret Manager"
+        cat /workspace/.env.keys
 
   # Build Docker image with .env.keys in context
   - name: 'gcr.io/cloud-builders/docker'
