@@ -1,23 +1,27 @@
 # ============================================================
 # Cloud Build configuration for Cloud Run deployment
 # OpenAI Realtime API Direct Integration
-# Dotenvx Integration for Encrypted Environment Variables
 # ============================================================
 
+# Available secrets for build-time use (dotenvx decryption)
+availableSecrets:
+  secretManager:
+  - versionName: projects/$PROJECT_ID/secrets/dotenvx-private-key-production/versions/latest
+    env: DOTENV_PRIVATE_KEY_PRODUCTION
+
 steps:
-  # Build Docker image with secret mount for dotenvx decryption
+  # Build Docker image
   - name: 'gcr.io/cloud-builders/docker'
+    secretEnv: ['DOTENV_PRIVATE_KEY_PRODUCTION']
     args:
       - 'build'
       - '-t'
       - 'asia-northeast1-docker.pkg.dev/$PROJECT_ID/voice-engine-studio/app:$COMMIT_SHA'
       - '-t'
       - 'asia-northeast1-docker.pkg.dev/$PROJECT_ID/voice-engine-studio/app:latest'
-      - '--secret'
-      - 'id=DOTENV_PRIVATE_KEY_PRODUCTION,src=/tmp/dotenvx-private-key-production'
+      - '--build-arg'
+      - 'DOTENV_PRIVATE_KEY_PRODUCTION=$$DOTENV_PRIVATE_KEY_PRODUCTION'
       - '.'
-    # Mount the secret as a temporary file
-    secretEnv: ['DOTENV_PRIVATE_KEY_PRODUCTION']
 
   # Push to Artifact Registry
   - name: 'gcr.io/cloud-builders/docker'
@@ -26,8 +30,6 @@ steps:
       - 'asia-northeast1-docker.pkg.dev/$PROJECT_ID/voice-engine-studio/app:$COMMIT_SHA'
 
   # Deploy to Cloud Run
-  # Note: With dotenvx, environment variables are baked into the build
-  # No need to set individual secrets at runtime
   - name: 'gcr.io/cloud-builders/gcloud'
     args:
       - 'run'
@@ -55,6 +57,8 @@ steps:
       - '--session-affinity'
       - '--set-env-vars'
       - 'NODE_ENV=production'
+      - '--set-secrets'
+      - 'SUPABASE_SERVICE_ROLE_KEY=supabase-service-role-key:latest,OPENAI_API_KEY=openai-api-key:latest,GOOGLE_CLIENT_ID=google-client-id:latest,GOOGLE_CLIENT_SECRET=google-client-secret:latest,GOOGLE_REFRESH_TOKEN=google-refresh-token:latest,GOOGLE_MAPS_API_KEY=google-maps-api-key:latest,NEXT_PUBLIC_SUPABASE_URL=supabase-url:latest,NEXT_PUBLIC_SUPABASE_ANON_KEY=supabase-anon-key:latest'
 
 # Cloud Build timeout
 timeout: '1800s'
@@ -67,9 +71,3 @@ images:
 options:
   logging: CLOUD_LOGGING_ONLY
   machineType: 'E2_HIGHCPU_8'
-
-# Secrets available to steps
-availableSecrets:
-  secretManager:
-  - versionName: projects/$PROJECT_ID/secrets/dotenvx-private-key-production/versions/latest
-    env: 'DOTENV_PRIVATE_KEY_PRODUCTION'

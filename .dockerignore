@@ -26,10 +26,13 @@ cloudbuild-qwen.yaml
 .gcloudignore.qwen
 
 # Environment & Secrets
-.env*
 .env.local
 .env.*.local
+.env.development
+.env.test
+.env.keys
 *.pem
+# Note: .env is required for build (encrypted, .env.keys from Secret Manager)
 
 # Node modules (installed during build)
 node_modules/

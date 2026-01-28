@@ -23,24 +23,19 @@ RUN npm ci
 # Copy application files
 COPY . .
 
-# Copy encrypted environment files (if they exist)
-COPY .env.production* .env.keys* ./
+# Copy encrypted environment file (only .env, not .env.keys which is secret)
+COPY .env ./
 
 # Build Next.js application
-# If .env.production exists and is encrypted, decrypt it first
-# Otherwise, build without encrypted environment (backward compatibility)
-RUN --mount=type=secret,id=DOTENV_PRIVATE_KEY_PRODUCTION \
-    if [ -f .env.production ]; then \
-        export DOTENV_PRIVATE_KEY_PRODUCTION=$(cat /run/secrets/DOTENV_PRIVATE_KEY_PRODUCTION 2>/dev/null || echo ""); \
-        if [ -n "$DOTENV_PRIVATE_KEY_PRODUCTION" ]; then \
-            echo "Building with encrypted .env.production..."; \
-            dotenvx run -f .env.production -- npm run build; \
-        else \
-            echo "No DOTENV_PRIVATE_KEY_PRODUCTION secret, building without encrypted env..."; \
-            npm run build:plain; \
-        fi \
+# Decrypt .env and build with environment variables
+# ARG is passed from Cloud Build via Secret Manager
+ARG DOTENV_PRIVATE_KEY_PRODUCTION
+RUN if [ -n "$DOTENV_PRIVATE_KEY_PRODUCTION" ]; then \
+        echo "Decrypting .env and building..."; \
+        export DOTENV_PRIVATE_KEY="$DOTENV_PRIVATE_KEY_PRODUCTION"; \
+        npx dotenvx run -- npm run build; \
     else \
-        echo "No .env.production found, building without encrypted env..."; \
+        echo "No decryption key found, building without env..."; \
         npm run build:plain; \
     fi
 
