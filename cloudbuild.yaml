@@ -10,17 +10,24 @@ availableSecrets:
     env: DOTENV_PRIVATE_KEY_PRODUCTION
 
 steps:
-  # Build Docker image
-  - name: 'gcr.io/cloud-builders/docker'
+  # Create temporary .env.keys file from Secret Manager
+  - name: 'gcr.io/cloud-builders/bash'
     secretEnv: ['DOTENV_PRIVATE_KEY_PRODUCTION']
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        echo "DOTENV_PRIVATE_KEY=$$DOTENV_PRIVATE_KEY_PRODUCTION" > /workspace/.env.keys
+        echo "Created .env.keys from Secret Manager"
+
+  # Build Docker image with .env.keys in context
+  - name: 'gcr.io/cloud-builders/docker'
     args:
       - 'build'
       - '-t'
       - 'asia-northeast1-docker.pkg.dev/$PROJECT_ID/voice-engine-studio/app:$COMMIT_SHA'
       - '-t'
       - 'asia-northeast1-docker.pkg.dev/$PROJECT_ID/voice-engine-studio/app:latest'
-      - '--build-arg'
-      - 'DOTENV_PRIVATE_KEY_PRODUCTION=$$DOTENV_PRIVATE_KEY_PRODUCTION'
       - '.'
 
   # Push to Artifact Registry
@@ -58,7 +65,8 @@ steps:
       - '--set-env-vars'
       - 'NODE_ENV=production'
       - '--set-secrets'
-      - 'SUPABASE_SERVICE_ROLE_KEY=supabase-service-role-key:latest,OPENAI_API_KEY=openai-api-key:latest,GOOGLE_CLIENT_ID=google-client-id:latest,GOOGLE_CLIENT_SECRET=google-client-secret:latest,GOOGLE_REFRESH_TOKEN=google-refresh-token:latest,GOOGLE_MAPS_API_KEY=google-maps-api-key:latest,NEXT_PUBLIC_SUPABASE_URL=supabase-url:latest,NEXT_PUBLIC_SUPABASE_ANON_KEY=supabase-anon-key:latest'
+      - 'SUPABASE_SERVICE_ROLE_KEY=supabase-service-role-key:latest,OPENAI_API_KEY=openai-api-key:latest,GOOGLE_CLIENT_ID=google-client-id:latest,GOOGLE_CLIENT_SECRET=google-client-secret:latest,GOOGLE_REFRESH_TOKEN=google-refresh-token:latest,GOOGLE_MAPS_API_KEY=google-maps-api-key:latest'
+      # Note: NEXT_PUBLIC_* variables are baked-in at build time by dotenvx
 
 # Cloud Build timeout
 timeout: '1800s'

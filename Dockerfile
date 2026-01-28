@@ -23,19 +23,17 @@ RUN npm ci
 # Copy application files
 COPY . .
 
-# Copy encrypted environment file (only .env, not .env.keys which is secret)
-COPY .env ./
+# Copy encrypted environment files
+# .env.keys is created by Cloud Build from Secret Manager (transient, not in git)
+COPY .env .env.keys ./
 
 # Build Next.js application
-# Decrypt .env and build with environment variables
-# ARG is passed from Cloud Build via Secret Manager
-ARG DOTENV_PRIVATE_KEY_PRODUCTION
-RUN if [ -n "$DOTENV_PRIVATE_KEY_PRODUCTION" ]; then \
+# Decrypt .env using .env.keys and build with environment variables
+RUN if [ -f .env.keys ]; then \
         echo "Decrypting .env and building..."; \
-        export DOTENV_PRIVATE_KEY="$DOTENV_PRIVATE_KEY_PRODUCTION"; \
         npx dotenvx run -- npm run build; \
     else \
-        echo "No decryption key found, building without env..."; \
+        echo "No .env.keys found, building without env..."; \
         npm run build:plain; \
     fi
 

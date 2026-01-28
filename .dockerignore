@@ -30,9 +30,9 @@ cloudbuild-qwen.yaml
 .env.*.local
 .env.development
 .env.test
-.env.keys
 *.pem
-# Note: .env is required for build (encrypted, .env.keys from Secret Manager)
+# Note: .env is required for build (encrypted)
+# .env.keys is created by Cloud Build from Secret Manager (transient)
 
 # Node modules (installed during build)
 node_modules/
