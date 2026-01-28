@@ -6,7 +6,7 @@ import { createClientLogger } from '@/app/lib/logger-client';
 
 const logger = createClientLogger('voice');
 
-const REALTIME_API_URL = 'https://api.openai.com/v1/realtime';
+const REALTIME_API_URL = 'https://api.openai.com/v1/realtime/calls';
 
 interface VoiceInterfaceProps {
   user: User | null;
@@ -139,7 +139,9 @@ export default function VoiceInterface({
         const msg = JSON.parse(event.data);
 
         switch (msg.type) {
-          case 'response.audio_transcript.done':
+          // GA: response.audio_transcript.done → response.output_audio_transcript.done
+          case 'response.output_audio_transcript.done':
+          case 'response.audio_transcript.done': // Fallback for compatibility
             onMessage({
               id: `assistant-${Date.now()}`,
               role: 'assistant',
@@ -149,11 +151,14 @@ export default function VoiceInterface({
             setIsSpeaking(false);
             break;
 
-          case 'response.audio.delta':
+          // GA: response.audio.delta → response.output_audio.delta
+          case 'response.output_audio.delta':
+          case 'response.audio.delta': // Fallback for compatibility
             setIsSpeaking(true);
             break;
 
-          case 'response.audio.done':
+          case 'response.output_audio.done':
+          case 'response.audio.done': // Fallback for compatibility
             setIsSpeaking(false);
             break;
 
@@ -201,6 +206,9 @@ export default function VoiceInterface({
             setError(msg.error?.message || 'Realtime API error');
             break;
 
+          // GA: conversation.item.created → conversation.item.added/done
+          case 'conversation.item.added':
+          case 'conversation.item.done':
           case 'session.created':
           case 'session.updated':
           case 'input_audio_buffer.speech_started':
@@ -211,8 +219,9 @@ export default function VoiceInterface({
           case 'response.output_item.done':
           case 'response.content_part.added':
           case 'response.content_part.done':
-          case 'conversation.item.created':
-          case 'response.audio_transcript.delta':
+          case 'conversation.item.created': // Fallback for compatibility
+          case 'response.output_audio_transcript.delta':
+          case 'response.audio_transcript.delta': // Fallback for compatibility
           case 'rate_limits.updated':
             // Known events - log at debug level
             logger.debug('Event', { type: msg.type });
@@ -283,8 +292,8 @@ export default function VoiceInterface({
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
 
-      // 7. Exchange SDP with OpenAI Realtime API
-      const sdpResponse = await fetch(`${REALTIME_API_URL}?model=${model}`, {
+      // 7. Exchange SDP with OpenAI Realtime API (GA: calls endpoint)
+      const sdpResponse = await fetch(REALTIME_API_URL, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${clientSecret}`,

@@ -13,7 +13,7 @@ import { randomUUID } from 'crypto';
 const logger = createServiceLogger('session');
 
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
-const REALTIME_MODEL = 'gpt-4o-realtime-preview-2024-12-17';
+const REALTIME_MODEL = 'gpt-realtime';
 
 /**
  * Session store (in-memory, for PoC)
@@ -209,26 +209,35 @@ export async function POST(request: NextRequest) {
     const memorySlots = await getUserMemorySlots(userId);
     const systemPrompt = buildSystemPrompt(profile, memorySlots);
 
-    // Create OpenAI Realtime API session (ephemeral token)
-    const realtimeResponse = await fetch('https://api.openai.com/v1/realtime/sessions', {
+    // Create OpenAI Realtime API session (GA: client_secrets endpoint)
+    const realtimeResponse = await fetch('https://api.openai.com/v1/realtime/client_secrets', {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${OPENAI_API_KEY}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: REALTIME_MODEL,
-        voice: 'alloy',
-        instructions: systemPrompt,
-        tools: REALTIME_TOOLS,
-        input_audio_transcription: {
-          model: 'whisper-1',
-        },
-        turn_detection: {
-          type: 'server_vad',
-          threshold: 0.5,
-          prefix_padding_ms: 300,
-          silence_duration_ms: 500,
+        session: {
+          type: 'realtime',
+          model: REALTIME_MODEL,
+          instructions: systemPrompt,
+          tools: REALTIME_TOOLS,
+          audio: {
+            input: {
+              transcription: {
+                model: 'whisper-1',
+              },
+              turn_detection: {
+                type: 'server_vad',
+                threshold: 0.5,
+                prefix_padding_ms: 300,
+                silence_duration_ms: 500,
+              },
+            },
+            output: {
+              voice: 'alloy',
+            },
+          },
         },
       }),
     });
@@ -247,12 +256,12 @@ export async function POST(request: NextRequest) {
     }
 
     const realtimeData = await realtimeResponse.json();
-    const clientSecret = realtimeData.client_secret?.value;
+    const clientSecret = realtimeData.value;
 
     if (!clientSecret) {
       logger.error(
-        'No client_secret in Realtime response',
-        { message: 'Missing client_secret.value' },
+        'No value in Realtime response',
+        { message: 'Missing response.value' },
         { response: JSON.stringify(realtimeData) }
       );
       return NextResponse.json(
