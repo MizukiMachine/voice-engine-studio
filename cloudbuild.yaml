@@ -2,26 +2,21 @@
 # Cloud Build configuration for Cloud Run deployment
 # OpenAI Realtime API Direct Integration
 # ============================================================
-
-# Available secrets for build-time use (dotenvx decryption)
-availableSecrets:
-  secretManager:
-  - versionName: projects/$PROJECT_ID/secrets/dotenvx-private-key-production/versions/latest
-    env: DOTENV_PRIVATE_KEY_PRODUCTION
+#
+# Secret Manager secrets (registered with uppercase names):
+# - SUPABASE-SECRET-KEY (Supabase Service Role Key)
+# - OPENAI-API-KEY (OpenAI API Key)
+#
+# NOTE: Google APIs (Calendar, Docs, Maps) are currently not configured.
+# Tools will return "not configured" errors when called.
+# To enable, register secrets in Secret Manager and add to --set-secrets below.
+#
+# Client-side variables (NEXT_PUBLIC_*) are baked in at build time from .env
+# Server-side variables are injected at runtime from Secret Manager
+# ============================================================
 
 steps:
-  # Create temporary .env.keys file from Secret Manager
-  - name: 'ubuntu'
-    secretEnv: ['DOTENV_PRIVATE_KEY_PRODUCTION']
-    entrypoint: 'bash'
-    args:
-      - '-c'
-      - |
-        echo "DOTENV_PRIVATE_KEY=$$DOTENV_PRIVATE_KEY_PRODUCTION" > /workspace/.env.keys
-        echo "Created .env.keys from Secret Manager"
-        cat /workspace/.env.keys
-
-  # Build Docker image with .env.keys in context
+  # Build Docker image
   - name: 'gcr.io/cloud-builders/docker'
     args:
       - 'build'
@@ -66,8 +61,8 @@ steps:
       - '--set-env-vars'
       - 'NODE_ENV=production'
       - '--set-secrets'
-      - 'SUPABASE_SERVICE_ROLE_KEY=supabase-service-role-key:latest,OPENAI_API_KEY=openai-api-key:latest,GOOGLE_CLIENT_ID=google-client-id:latest,GOOGLE_CLIENT_SECRET=google-client-secret:latest,GOOGLE_REFRESH_TOKEN=google-refresh-token:latest,GOOGLE_MAPS_API_KEY=google-maps-api-key:latest'
-      # Note: NEXT_PUBLIC_* variables are baked-in at build time by dotenvx
+      - 'SUPABASE_SERVICE_ROLE_KEY=SUPABASE-SECRET-KEY:latest,OPENAI_API_KEY=OPENAI-API-KEY:latest'
+      # Note: NEXT_PUBLIC_* variables are baked-in at build time from .env
 
 # Cloud Build timeout
 timeout: '1800s'

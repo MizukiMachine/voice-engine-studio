@@ -19,8 +19,10 @@ coverage/
 .env.test.local
 .env.production.local
 .env.keys
-# Note: .env is encrypted and can be kept in repository
-# .env.keys contains private key - use Secret Manager for builds
+.env.backup*
+.env.old
+# Note: .env contains only NEXT_PUBLIC_* variables (client-side, safe)
+# Server-side secrets are managed in Google Cloud Secret Manager
 
 # IDE / Editor
 .vscode/
