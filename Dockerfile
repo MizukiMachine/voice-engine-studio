@@ -1,16 +1,12 @@
 # ============================================================
 # Voice Engine Studio - Dockerfile for Cloud Run
 # OpenAI Realtime API Direct Integration
-# Dotenvx Integration for Encrypted Environment Variables
 # ============================================================
 
 # Build stage
 FROM node:20-alpine AS builder
 
 WORKDIR /app
-
-# Install dotenvx globally for environment decryption
-RUN npm install -g @dotenvx/dotenvx
 
 # No native dependencies needed (Python/ONNX removed in Issue #26)
 
@@ -23,19 +19,13 @@ RUN npm ci
 # Copy application files
 COPY . .
 
-# Copy encrypted environment files
-# .env.keys is created by Cloud Build from Secret Manager (transient, not in git)
-COPY .env .env.keys ./
+# Copy .env file (contains only NEXT_PUBLIC_* variables - safe to bake into image)
+COPY .env ./
 
 # Build Next.js application
-# Decrypt .env using .env.keys and build with environment variables
-RUN if [ -f .env.keys ]; then \
-        echo "Decrypting .env and building..."; \
-        npx dotenvx run -- npm run build; \
-    else \
-        echo "No .env.keys found, building without env..."; \
-        npm run build:plain; \
-    fi
+# .env contains unencrypted client-side variables (NEXT_PUBLIC_*)
+# Server-side secrets are injected at runtime from Secret Manager
+RUN npm run build:plain
 
 # ============================================================
 # Production stage
