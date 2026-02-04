@@ -13,7 +13,7 @@
 │  │  │ Cockpit     │  │ Voice       │  │ Conversation    │   │ │
 │  │  │ (User Mgmt) │  │ Interface   │  │ Log             │   │ │
 │  │  │             │  │             │  │                 │   │ │
-│  │  │ • Enrollment│  │ • Mode A/B  │  │ • Transcript    │   │ │
+│  │  │ • Enrollment│  │ • WebRTC    │  │ • Transcript    │   │ │
 │  │  │ • Selection │  │ • Mute/Unmute│ │ • History       │   │ │
 │  │  └─────────────┘  └─────────────┘  └─────────────────┘   │ │
 │  │                                                           │ │
@@ -26,14 +26,6 @@
 │  │  │  └─────────────────┘  └─────────────────────┘     │   │ │
 │  │  └───────────────────────────────────────────────────┘   │ │
 │  └───────────────────────────────────────────────────────────┘ │
-│                                                                 │
-│  ┌───────────────┐  ┌───────────────┐                         │
-│  │  Picovoice    │  │  Camera       │                         │
-│  │  (WASM)       │  │  Bridge       │                         │
-│  │               │  │               │                         │
-│  │  Porcupine    │  │  capture_image│                         │
-│  │  Eagle        │  │  → Base64     │                         │
-│  └───────────────┘  └───────────────┘                         │
 └────────────────────────────┬────────────────────────────────────┘
                              │ HTTP/WebSocket
                              ▼
@@ -45,10 +37,7 @@
 │  │                    API Routes                             │  │
 │  │                                                           │  │
 │  │  POST /api/session                                       │  │
-│  │  └─ Fetch Fact List → Issue VAPI Token                   │  │
-│  │                                                           │  │
-│  │  POST /api/webhooks/call-ended                           │  │
-│  │  └─ Parse Logs → Extract Facts → Save to user_memories   │  │
+│  │  └─ Fetch Memory Slots → Create Realtime Session        │  │
 │  │                                                           │  │
 │  │  POST /api/tools/calendar                                │  │
 │  │  POST /api/tools/docs                                    │  │
@@ -71,12 +60,12 @@
 │  │  ├─ id: UUID                                             │  │
 │  │  └─ voice_profile_blob: TEXT (Base64)                    │  │
 │  │                                                           │  │
-│  │  user_memories                                           │  │
+│  │  user_memory_slots (固定10スロット)                       │  │
 │  │  ├─ id: UUID                                             │  │
 │  │  ├─ user_id: UUID → user_profiles.id                     │  │
-│  │  ├─ fact: TEXT                                           │  │
-│  │  ├─ source: TEXT (session_id reference)                  │  │
-│  │  └─ created_at: TIMESTAMP                                │  │
+│  │  ├─ slot_number: INTEGER (1-10)                          │  │
+│  │  ├─ content: TEXT (max 200文字)                          │  │
+│  │  └─ updated_at: TIMESTAMP                                │  │
 │  └──────────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────┘
                              │
@@ -85,31 +74,35 @@
 │                    External Services                            │
 │                                                                 │
 │  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐      │
-│  │   VAPI.ai     │  │ Google APIs   │  │   Supabase    │      │
-│  │               │  │               │  │   Auth        │      │
-│  │  GPT-4o       │  │  Calendar     │  │               │      │
-│  │  Vision       │  │  Docs         │  │               │      │
-│  │  TTS/STT      │  │  Geocoding    │  │               │      │
+│  │   OpenAI      │  │ Google APIs   │  │   Supabase    │      │
+│  │  Realtime     │  │               │  │   Auth        │      │
+│  │     API       │  │  Calendar     │  │               │      │
+│  │               │  │  Docs         │  │               │      │
+│  │  GPT-4o       │  │  Geocoding    │  │               │      │
+│  │  TTS/STT      │  │               │  │               │      │
 │  └───────────────┘  └───────────────┘  └───────────────┘      │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-## 設計思想
+## 音声パイプライン詳細
 
-### Client is Thin, Server is Fat
+```
+┌─────────────────┐         WebRTC (SDP)         ┌──────────────────────┐
+│   Browser       │◄────────────────────────────►│   OpenAI Realtime    │
+│   Client        │      (Data Channel)          │      API Server      │
+└────────┬────────┘                                └──────────────────────┘
+         │                                                 │
+         │                                                 │
+         │ REST API                                        │ Function Call
+         │                                                 │ (via Data Channel)
+         ▼                                                 ▼
+┌─────────────────┐         Tool Execution        ┌──────────────────────┐
+│  Next.js API    │◄──────────────────────────────│  External Services   │
+│   /api/tools/*  │                                │  (Calendar/Docs/etc) │
+└─────────────────┘                                └──────────────────────┘
+```
 
-- **クライアント**: Debug Console として機能
-  - 音声/模擬データを送信
-  - サーバーからのレスポンスを確認
-  - ブラウザForeground前提
-
-- **サーバー**: Core Logic を完全集約
-  - 記憶管理
-  - 判断ロジック
-  - ツール実行
-  - **必須**: ネイティブアプリ移行時にAPIサーバーを修正なしで利用できる設計
-
-## 接続フロー (Voice Pipeline)
+## セッションフロー
 
 ```typescript
 // Step 1: Client → POST /api/session
@@ -118,53 +111,66 @@ const response = await fetch('/api/session', {
   body: JSON.stringify({ userId: selectedUserId })
 });
 
-// Step 2: API → Supabase (Fetch Fact List & Voice Settings)
-const { data: profile } = await supabase
-  .from('user_profiles')
+// Step 2: API → Supabase (Fetch Memory Slots)
+const { data: slots } = await supabase
+  .from('user_memory_slots')
   .select('*')
-  .eq('id', userId)
-  .single();
-
-const { data: memories } = await supabase
-  .from('user_memories')
-  .select('fact')
   .eq('user_id', userId)
-  .order('created_at', { ascending: false })
-  .limit(20);
+  .order('slot_number');
 
-// Step 3: API → VAPI (Issue Token with System Prompt Injection)
-const systemPrompt = buildSystemPrompt(profile, memories);
-const vapiToken = await vapi.createToken({
-  assistantId: VAPI_ASSISTANT_ID,
-  systemPrompt: systemPrompt
+// Step 3: API → OpenAI (Create Realtime Session)
+const systemPrompt = buildSystemPrompt(slots);
+const session = await openai.realtime.sessions.create({
+  model: 'gpt-4o-realtime-preview',
+  voice: 'alloy',
 });
 
-// Step 4: Client ← VAPI (Connect using Token)
-return { token: vapiToken };
+// Step 4: Client ← { sessionId, clientSecret, model }
+return {
+  sessionId: generateId(),
+  clientSecret: session.client_secret,
+  model: session.model
+};
 
-// Client側でVAPIに接続
-vapi.start({ token: response.token });
+// Step 5: Client → WebRTC PeerConnection 確立
+const pc = new RTCPeerConnection();
+// ... SDP Exchange
 ```
 
-## 記憶システム (Implicit Memory)
-
-### Fact抽出フロー
+## Function Calling
 
 ```
-VAPI (Call Ended)
-    ↓
-POST /api/webhooks/call-ended (Next.js)
-    ↓ 転送
-Supabase Edge Function (extract-facts)
-    ↓ OpenAI API呼び出し (gpt-4o-mini)
-user_memories テーブル更新
+OpenAI → (response.function_call_arguments.done)
+       → { call_id, name, arguments }
+       → Client → /api/tools/{name}
+       → External API
+       → Response → Client
+       → (conversation.item.create + response.create)
+       → OpenAI
 ```
 
-### 採用理由: Supabase Edge Functions + OpenAI API
+## 記憶システム (固定スロット方式)
 
-- Supabaseエコシステムに集約
-- DBに近い場所で処理（Supabase内完結）
-- Supabase Studioからメモリの直接編集可能
+### スロット構造
+
+1ユーザーにつき10個の固定スロット（各200文字）
+
+### ロジック
+
+- **Load**: セッション開始時に全スロット取得 → System Prompt に注入
+- **Update**: LLMツール経由で特定スロットを UPSERT
+- **Delete**: content を空文字にセットでクリア
+
+### System Prompt 注入例
+
+```
+## あなたが覚えていること:
+1. コーヒーはブラックが好き
+2. 毎週水曜にジムに行く
+3. (空)
+...
+上記の情報を会話に自然に活用してください。
+```
 
 ## 位置情報処理フロー
 
@@ -183,7 +189,7 @@ POST /api/tools/location (Next.js)
 │ 3. コンテキスト生成                   │
 │    "渋谷駅付近。観光名所: ハチ公像"   │
 └─────────────────────────────────────┘
-    ↓ VAPI add-message (system)
+    ↓ function_call_response
 AI: "渋谷駅に着きましたね！ここは若者に人気のスポットで、
      近くにはハチ公像があります。"
 ```
@@ -199,24 +205,45 @@ AI: "渋谷駅に着きましたね！ここは若者に人気のスポットで
 | voice_profile_blob | TEXT | Base64 encoded voice profile |
 | created_at | TIMESTAMP | Auto-generated timestamp |
 
-### user_memories
+### user_memory_slots
 
 | Column | Type | Description |
 |--------|------|-------------|
 | id | UUID | Primary Key, auto-generated |
 | user_id | UUID | Foreign Key → user_profiles.id |
-| fact | TEXT | Extracted fact |
-| source | TEXT | Session ID reference |
-| created_at | TIMESTAMP | Auto-generated timestamp |
+| slot_number | INTEGER | 1-10 |
+| content | TEXT | 最大200文字 |
+| updated_at | TIMESTAMP | 自動更新 |
+
+**制約**: `UNIQUE(user_id, slot_number)`
 
 ## 技術スタック
 
 | Layer | Technology | Purpose |
 |-------|------------|---------|
-| Framework | Next.js 15 (App Router) | SSR, API Routes |
+| Framework | Next.js 16 (App Router) | SSR, API Routes |
 | Language | TypeScript 5.x | Type safety |
 | UI | React 19, Tailwind CSS | Simple debug UI |
-| Audio (Client) | Picovoice Web (WASM) | WakeWord, Voiceprint |
-| Voice AI | VAPI.ai | GPT-4o, Vision, TTS/STT |
-| Database | Supabase PostgreSQL | user_profiles, user_memories |
+| Voice AI | OpenAI Realtime API (Direct) | GPT-4o, TTS/STT, Function Calling |
+| Database | Supabase PostgreSQL | user_profiles, user_memory_slots |
 | External APIs | Google Calendar, Docs, Geocoding, Places | Tool execution |
+| Deployment | Cloud Run | Serverless container |
+
+## 設計思想
+
+### Client is Thin, Server is Fat
+
+- **クライアント**: Debug Console として機能
+  - 音声/模擬データを送信
+  - サーバーからのレスポンスを確認
+  - ブラウザForeground前提
+
+- **サーバー**: Core Logic を完全集約
+  - 記憶管理
+  - 判断ロジック
+  - ツール実行
+  - **必須**: ネイティブアプリ移行時にAPIサーバーを修正なしで利用できる設計
+
+### One API 原則
+
+全クライアント（Web / iOS / Meta Glass）が同一のAPIエンドポイントを使用する。
