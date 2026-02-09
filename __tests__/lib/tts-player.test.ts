@@ -1,4 +1,4 @@
-import { WebTTSPlayer, TTSPlayer, createTTSPlayer } from '@/app/lib/tts-player';
+import { WebTTSPlayer, createTTSPlayer } from '@/app/lib/tts-player';
 
 describe('TTS Player', () => {
   describe('WebTTSPlayer', () => {

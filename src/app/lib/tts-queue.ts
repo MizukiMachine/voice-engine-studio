@@ -18,9 +18,6 @@ export interface TTSQueueItem {
 // In-memory storage (Map: userId -> TTSQueueItem)
 const ttsQueue = new Map<string, TTSQueueItem>();
 
-// Constants
-const QUEUE_EXPIRY_MS = 5 * 60 * 1000; // 5 minutes
-
 /**
  * Add TTS audio to the queue
  */
@@ -36,7 +33,7 @@ export function getTTSAudio(userId: string): TTSQueueItem | null {
   cleanupExpired();
 
   // Find the first item for this user
-  for (const [key, item] of ttsQueue.entries()) {
+  for (const item of ttsQueue.values()) {
     if (item.userId === userId) {
       return item;
     }

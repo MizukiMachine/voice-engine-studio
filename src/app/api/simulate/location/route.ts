@@ -100,7 +100,6 @@ export async function POST(request: NextRequest) {
       userId,
       latitude,
       longitude,
-      placeName,
     } = body;
 
     // Validate coordinates

@@ -17,7 +17,7 @@ export class WebTTSPlayer implements TTSPlayer {
 
   constructor() {
     if (typeof window !== 'undefined') {
-      this.audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+      this.audioContext = new (window.AudioContext || (window as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)();
     }
   }
 
@@ -70,7 +70,7 @@ export class WebTTSPlayer implements TTSPlayer {
     if (this.currentSource) {
       try {
         this.currentSource.stop();
-      } catch (e) {
+      } catch {
         // Already stopped
       }
       this.currentSource = null;

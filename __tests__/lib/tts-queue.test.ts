@@ -114,8 +114,8 @@ describe('TTS Queue', () => {
 
       expect(status.count).toBeGreaterThan(0);
       expect(status.items).toHaveLength(1);
-      expect(status.items[0].userId).toBe(mockUserId);
-      expect(status.items[0].type).toBe('poi');
+      expect(status.items[0]?.userId).toBe(mockUserId);
+      expect(status.items[0]?.type).toBe('poi');
     });
   });
 });
