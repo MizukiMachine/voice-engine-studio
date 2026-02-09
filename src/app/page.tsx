@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import CockpitPanel from '@/app/components/cockpit/CockpitPanel';
+import SettingsPanel from '@/app/components/cockpit/SettingsPanel';
 import VoiceInterface from '@/app/components/voice/VoiceInterface';
 import SimulatorPanel from '@/app/components/simulator/SimulatorPanel';
 import ConversationLog from '@/app/components/log/ConversationLog';
@@ -72,8 +73,13 @@ export default function Home() {
               onSessionEnd={handleSessionEnd}
               onMessage={handleMessage}
             />
+            <SettingsPanel
+              userId={selectedUser?.id || null}
+              disabled={!selectedUser}
+            />
             <SimulatorPanel
               sessionId={sessionId}
+              userId={selectedUser?.id || null}
               disabled={!sessionId}
             />
           </div>
