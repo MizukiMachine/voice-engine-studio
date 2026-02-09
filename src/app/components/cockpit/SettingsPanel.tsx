@@ -191,16 +191,16 @@ export default function SettingsPanel({ userId, disabled }: SettingsPanelProps) 
             </h3>
             <div className="space-y-3">
               <div>
-                <label className="mb-1 block text-xs text-zinc-500">Cool Time (milliseconds)</label>
+                <label className="mb-1 block text-xs text-zinc-500">クールタイム（分）</label>
                 <input
                   type="number"
                   min="0"
-                  step="1000"
-                  value={settings.location.coolTime}
-                  onChange={(e) => updateLocationSetting('coolTime', parseInt(e.target.value) || 1800000)}
+                  step="1"
+                  value={Math.round(settings.location.coolTime / 60000)}
+                  onChange={(e) => updateLocationSetting('coolTime', (parseInt(e.target.value) || 30) * 60000)}
                   className="w-full rounded border border-zinc-300 px-2 py-1 text-sm dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
                 />
-                <p className="mt-1 text-xs text-zinc-500">Default: 1800000 (30 minutes)</p>
+                <p className="mt-1 text-xs text-zinc-500">同じ場所で通知しない時間（デフォルト: 30分）</p>
               </div>
               <div>
                 <label className="mb-1 block text-xs text-zinc-500">Search Radius (meters)</label>

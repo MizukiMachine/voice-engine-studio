@@ -3,6 +3,13 @@
 import { useState } from 'react';
 import { LocationData, NotificationData } from '@/app/types';
 
+interface GeocodeResult {
+  latitude: number;
+  longitude: number;
+  formattedAddress: string;
+  placeName: string;
+}
+
 interface SimulatorPanelProps {
   sessionId: string | null;
   userId: string | null;
@@ -18,12 +25,55 @@ export default function SimulatorPanel({ sessionId, userId, disabled }: Simulato
   const [latitude, setLatitude] = useState('35.6812');
   const [longitude, setLongitude] = useState('139.7671');
   const [placeName, setPlaceName] = useState('Tokyo Station');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [geocodeError, setGeocodeError] = useState<string | null>(null);
 
   // Notification state
   const [notifType, setNotifType] = useState<NotificationData['type']>('message');
   const [notifTitle, setNotifTitle] = useState('');
   const [notifContent, setNotifContent] = useState('');
   const [notifAppName, setNotifAppName] = useState('');
+
+  const searchLocation = async () => {
+    if (!searchQuery.trim()) {
+      setGeocodeError('Please enter a location name');
+      return;
+    }
+
+    setSearching(true);
+    setGeocodeError(null);
+
+    try {
+      const res = await fetch(`/api/simulate/geocode?query=${encodeURIComponent(searchQuery)}`);
+
+      if (!res.ok) {
+        const errorData = await res.json();
+        throw new Error(errorData.error?.message || 'Failed to geocode location');
+      }
+
+      const data: GeocodeResult = await res.json();
+
+      // Update coordinates and place name
+      setLatitude(data.latitude.toString());
+      setLongitude(data.longitude.toString());
+      setPlaceName(data.formattedAddress);
+
+      setResult({
+        success: true,
+        message: `Found: ${data.formattedAddress}`,
+      });
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to search location';
+      setGeocodeError(errorMessage);
+      setResult({
+        success: false,
+        message: errorMessage,
+      });
+    } finally {
+      setSearching(false);
+    }
+  };
 
   const sendLocation = async () => {
     if (!sessionId) return;
@@ -125,6 +175,38 @@ export default function SimulatorPanel({ sessionId, userId, disabled }: Simulato
       {/* Location Tab */}
       {activeTab === 'location' && (
         <div className="space-y-3">
+          {/* Search by place name */}
+          <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 dark:border-blue-800 dark:bg-blue-950/30">
+            <label className="mb-2 block text-xs font-medium text-blue-700 dark:text-blue-300">
+              🔍 検索 (場所名を入力)
+            </label>
+            <div className="mb-2 flex gap-2">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="例: 東京駅, 渋谷スクランブルスクエア"
+                className="flex-1 rounded border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                disabled={disabled || searching}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !disabled && !searching) {
+                    searchLocation();
+                  }
+                }}
+              />
+              <button
+                onClick={searchLocation}
+                disabled={disabled || searching || !searchQuery.trim()}
+                className="rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                {searching ? '検索中...' : '検索'}
+              </button>
+            </div>
+            {geocodeError && (
+              <p className="text-xs text-red-600 dark:text-red-400">{geocodeError}</p>
+            )}
+          </div>
+
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="mb-1 block text-xs text-zinc-500">Latitude</label>
@@ -150,12 +232,12 @@ export default function SimulatorPanel({ sessionId, userId, disabled }: Simulato
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-xs text-zinc-500">Place Name (optional)</label>
+            <label className="mb-1 block text-xs text-zinc-500">場所名 (自動入力・編集可)</label>
             <input
               type="text"
               value={placeName}
               onChange={(e) => setPlaceName(e.target.value)}
-              placeholder="e.g., Tokyo Station"
+              placeholder="検索結果または手動入力"
               className="w-full rounded border border-zinc-300 px-2 py-1 text-sm dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
               disabled={disabled}
             />

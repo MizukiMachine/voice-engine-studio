@@ -21,6 +21,7 @@ coverage/
 .env.keys
 .env.backup*
 .env.old
+.env
 # Note: .env contains only NEXT_PUBLIC_* variables (client-side, safe)
 # Server-side secrets are managed in Google Cloud Secret Manager
 

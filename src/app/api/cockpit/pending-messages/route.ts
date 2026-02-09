@@ -25,6 +25,7 @@ export async function GET(request: NextRequest) {
     }
 
     const messages = getPendingMessages(userId);
+    console.log('[DEBUG] Pending messages for userId:', userId, 'count:', messages.length);
 
     return NextResponse.json({
       success: true,

@@ -29,6 +29,11 @@ export class WebTTSPlayer implements TTSPlayer {
       throw new Error('AudioContext not available');
     }
 
+    // Resume audio context FIRST before any playback (required for browsers)
+    if (this.audioContext.state === 'suspended') {
+      await this.audioContext.resume();
+    }
+
     // Stop any currently playing audio
     this.stop();
 
@@ -56,11 +61,6 @@ export class WebTTSPlayer implements TTSPlayer {
     // Start playback
     this.currentSource.start();
     this._isPlaying = true;
-
-    // Resume audio context if suspended (required for some browsers)
-    if (this.audioContext.state === 'suspended') {
-      await this.audioContext.resume();
-    }
   }
 
   /**
