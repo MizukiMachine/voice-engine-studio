@@ -10,6 +10,7 @@ import {
 import {
   generatePOIDescriptionTTS,
 } from '@/app/lib/tts';
+import { addTTSQueue } from '@/app/lib/tts-queue';
 import type { LocationSimulatorResponse, POI, POIWithDescription } from '@/app/types/index';
 
 const PLACES_API_URL = 'https://maps.googleapis.com/maps/api/place/nearbysearch/json';
@@ -99,6 +100,7 @@ export async function POST(request: NextRequest) {
       userId,
       latitude,
       longitude,
+      placeName,
     } = body;
 
     // Validate coordinates
@@ -161,8 +163,11 @@ export async function POST(request: NextRequest) {
       reviewCount: place.user_ratings_total,
     }));
 
+    console.log('[DEBUG] Found places:', places.length);
+
     // If no places found
     if (places.length === 0) {
+      console.log('[DEBUG] No places found, returning empty response');
       const response: LocationSimulatorResponse = {
         success: true,
         skipped: false,
@@ -173,8 +178,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(response);
     }
 
-    // Get the first (closest) POI
-    const firstPOI = places[0];
+    // Prioritize train_station/transit_station types for better location announcements
+    // Otherwise, fall back to the first (closest) POI
+    let firstPOI = places[0];
+    const stationPOI = places.find(p =>
+      p.types?.includes('train_station') ||
+      p.types?.includes('transit_station') ||
+      p.types?.includes('subway_station')
+    );
+    if (stationPOI) {
+      firstPOI = stationPOI;
+      console.log('[DEBUG] Using station POI:', stationPOI.name);
+    } else {
+      console.log('[DEBUG] Using first POI:', firstPOI?.name);
+    }
+
     if (!firstPOI) {
       const response: LocationSimulatorResponse = {
         success: true,
@@ -188,9 +206,11 @@ export async function POST(request: NextRequest) {
 
     // Check cool-time if userId provided
     if (userId) {
+      console.log('[DEBUG] Checking cool-time for userId:', userId, 'poi_id:', firstPOI.place_id);
       const coolTimeCheck = await checkPOICoolTime(userId, firstPOI.place_id, coolTime);
 
       if (coolTimeCheck.inCoolTime) {
+        console.log('[DEBUG] POI is in cool-time, skipping');
         const response: LocationSimulatorResponse = {
           success: true,
           skipped: true,
@@ -206,6 +226,7 @@ export async function POST(request: NextRequest) {
         };
         return NextResponse.json(response);
       }
+      console.log('[DEBUG] POI is NOT in cool-time, proceeding');
     }
 
     // Generate POI description
@@ -224,10 +245,44 @@ export async function POST(request: NextRequest) {
     if (userId) {
       try {
         await recordPOINotification(userId, firstPOI.place_id, firstPOI.name, latitude, longitude);
+        console.log('[DEBUG] POI notification recorded for userId:', userId);
       } catch (error) {
         console.error('Failed to record POI notification:', error);
         // Continue without failing the request
       }
+    } else {
+      console.log('[DEBUG] No userId provided, skipping POI recording');
+    }
+
+    // Add TTS audio to queue (Issue #42 - TTS notification fix)
+    // Uses new server-side TTS approach instead of WebRTC message injection
+    if (userId && audioBase64) {
+      try {
+        const ttsId = `tts-${Date.now()}`;
+        addTTSQueue({
+          id: ttsId,
+          userId: userId,
+          type: 'poi',
+          audioBase64: audioBase64,
+          text: description,
+          metadata: {
+            poiName: firstPOI.name,
+            placeId: firstPOI.place_id,
+            latitude: latitude,
+            longitude: longitude,
+          },
+          createdAt: Date.now(),
+          expiresAt: Date.now() + (5 * 60 * 1000), // 5 minutes
+        });
+        console.log('[DEBUG] TTS audio queued:', ttsId, 'for userId:', userId);
+      } catch (error) {
+        console.error('Failed to add TTS to queue:', error);
+        // Continue without failing the request
+      }
+    } else if (userId && !audioBase64) {
+      console.log('[DEBUG] No audio generated, skipping TTS queue');
+    } else {
+      console.log('[DEBUG] No userId provided, skipping TTS queue');
     }
 
     // Build POI with description

@@ -3,6 +3,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { User, Message } from '@/app/types';
 import { createClientLogger } from '@/app/lib/logger-client';
+import { createTTSPlayer } from '@/app/lib/tts-player';
 
 const logger = createClientLogger('voice');
 
@@ -37,69 +38,45 @@ export default function VoiceInterface({
   const [error, setError] = useState<string | null>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [ttsPlayer] = useState(() => createTTSPlayer());
 
-  // Polling for pending messages (Issue #42)
+  // Polling for TTS audio (Issue #42 - TTS notification fix)
+  // Uses new server-side TTS approach instead of WebRTC message injection
   useEffect(() => {
     if (!isActive || !user) return;
 
     const pollInterval = setInterval(async () => {
       try {
-        const res = await fetch(`/api/cockpit/pending-messages?userId=${user.id}`);
+        const res = await fetch(`/api/cockpit/tts-audio?userId=${user.id}`);
         if (!res.ok) return;
 
         const data = await res.json();
-        const messages = data.messages || [];
 
-        if (messages.length > 0 && dcRef.current) {
-          // Inject each pending message into the session
-          for (const msg of messages) {
-            const notificationMessage =
-              msg.type === 'notification'
-                ? `${msg.data.appName || 'アプリ'}から通知です。${msg.data.title || ''} ${msg.data.content}`
-                : msg.type === 'location' && msg.data.poi
-                  ? `近くに${msg.data.poi.name}があります。${msg.data.poi.description}`
-                  : null;
+        if (data.success && data.audio) {
+          console.log('[DEBUG] TTS audio received:', data.audio.id);
 
-            if (notificationMessage) {
-              // Inject into OpenAI Realtime session via data channel
-              dcRef.current.send(
-                JSON.stringify({
-                  type: 'conversation.item.create',
-                  item: {
-                    type: 'message',
-                    role: 'system',
-                    content: {
-                      type: 'input_text',
-                      text: notificationMessage,
-                    },
-                  },
-                })
-              );
+          // Play the audio using TTS player
+          try {
+            await ttsPlayer.play(data.audio.audioBase64);
+            console.log('[DEBUG] TTS audio played successfully');
 
-              // Trigger response
-              dcRef.current.send(JSON.stringify({ type: 'response.create' }));
-
-              onMessage({
-                id: `injected-${msg.id}`,
-                role: 'system',
-                content: notificationMessage,
-                timestamp: new Date(),
-              });
-            }
+            onMessage({
+              id: `tts-${data.audio.id}`,
+              role: 'system',
+              content: data.audio.text,
+              timestamp: new Date(),
+            });
+          } catch (playError) {
+            console.error('[DEBUG] Failed to play TTS audio:', playError);
           }
-
-          // Clear processed messages
-          await fetch(`/api/cockpit/pending-messages?userId=${user.id}`, {
-            method: 'DELETE',
-          });
         }
       } catch (err) {
-        logger.error('Pending messages poll error', { error: String(err) });
+        logger.error('TTS audio poll error', { error: String(err) });
       }
     }, 2000); // Poll every 2 seconds
 
     return () => clearInterval(pollInterval);
-  }, [isActive, user, onMessage]);
+  }, [isActive, user, onMessage, ttsPlayer]);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const dcRef = useRef<RTCDataChannel | null>(null);
@@ -201,10 +178,25 @@ export default function VoiceInterface({
       try {
         const msg = JSON.parse(event.data);
 
+        // Log important response events
+        if (msg.type === 'response.created' || msg.type === 'response.done' ||
+            msg.type === 'response.output_audio_transcript.done' ||
+            msg.type === 'response.output_audio_transcript.delta') {
+          console.log('[DEBUG] Realtime API event:', msg.type, msg);
+        }
+
+        // Log all events for debugging
+        if (msg.type === 'error' || msg.type === 'response.failed') {
+          console.error('[DEBUG] Realtime API error:', msg);
+        } else {
+          console.log('[DEBUG] Realtime event:', msg.type, msg);
+        }
+
         switch (msg.type) {
           // GA: response.audio_transcript.done → response.output_audio_transcript.done
           case 'response.output_audio_transcript.done':
           case 'response.audio_transcript.done': // Fallback for compatibility
+            console.log('[DEBUG] Audio transcript done:', msg.transcript);
             onMessage({
               id: `assistant-${Date.now()}`,
               role: 'assistant',
@@ -223,6 +215,10 @@ export default function VoiceInterface({
           case 'response.output_audio.done':
           case 'response.audio.done': // Fallback for compatibility
             setIsSpeaking(false);
+            break;
+
+          case 'response.created':
+            console.log('[DEBUG] Response created');
             break;
 
           case 'conversation.item.input_audio_transcription.completed':
