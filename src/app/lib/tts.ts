@@ -6,13 +6,6 @@
 import { logRequestError } from './logger';
 
 /**
- * OpenAI TTS API Response
- */
-interface TTSAPIResponse {
-  arrayBuffer: ArrayBuffer;
-}
-
-/**
  * Check if OpenAI API is configured
  */
 export function isTTSConfigured(): boolean {

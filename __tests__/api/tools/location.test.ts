@@ -14,6 +14,26 @@ import {
 const mockFetch = jest.fn();
 global.fetch = mockFetch;
 
+// Mock TTS function
+jest.mock('@/app/lib/tts', () => ({
+  generatePOIDescriptionTTS: jest.fn(),
+}));
+
+// Mock Supabase functions
+jest.mock('@/app/lib/supabase', () => ({
+  getUserLocationSettings: jest.fn(),
+  checkPOICoolTime: jest.fn(),
+  recordPOINotification: jest.fn(),
+}));
+
+import { generatePOIDescriptionTTS } from '@/app/lib/tts';
+import { getUserLocationSettings, checkPOICoolTime, recordPOINotification } from '@/app/lib/supabase';
+
+const mockGeneratePOIDescriptionTTS = generatePOIDescriptionTTS as jest.Mock;
+const mockGetUserLocationSettings = getUserLocationSettings as jest.Mock;
+const mockCheckPOICoolTime = checkPOICoolTime as jest.Mock;
+const mockRecordPOINotification = recordPOINotification as jest.Mock;
+
 // Mock validation
 jest.mock('@/app/lib/validation', () => ({
   isValidCoordinates: jest.fn((lat: number, lng: number) => {
@@ -29,6 +49,17 @@ describe('POST /api/tools/location', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     process.env = { ...originalEnv, GOOGLE_MAPS_API_KEY: 'test-api-key' };
+    // Mock TTS to return base64 audio
+    mockGeneratePOIDescriptionTTS.mockResolvedValue('base64-audio-data');
+    // Mock Supabase functions
+    mockGetUserLocationSettings.mockResolvedValue({
+      searchRadius: 100,
+      coolTime: 1800000,
+    });
+    mockCheckPOICoolTime.mockResolvedValue({
+      inCoolTime: false,
+    });
+    mockRecordPOINotification.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -178,7 +209,7 @@ describe('POST /api/tools/location', () => {
 
       const request = createMockRequest('POST', body);
       const response = await POST(request);
-      const responseBody = await parseResponse<{ error: { code: string } }>(response);
+      const responseBody = await parseResponse<{ error: { code: string; message: string } }>(response);
 
       expect(response.status).toBe(400);
       assertErrorResponse(responseBody, 'INVALID_REQUEST');
@@ -258,7 +289,7 @@ describe('POST /api/tools/location', () => {
 
       const request = createMockRequest('POST', body);
       const response = await POST(request);
-      const responseBody = await parseResponse<{ error: { code: string } }>(response);
+      const responseBody = await parseResponse<{ error: { code: string; message: string } }>(response);
 
       expect(response.status).toBe(500);
       assertErrorResponse(responseBody, 'INTERNAL_ERROR');

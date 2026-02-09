@@ -383,18 +383,19 @@ export default function VoiceInterface({
       onMessage({
         id: `sys-${Date.now()}`,
         role: 'system',
-        content: `Session started for ${user.name} (WebRTC)`,
+        content: `Session started for ${user.name} (WebRTC) [${sid}]`,
         timestamp: new Date(),
       });
     } catch (err) {
       logger.error('Session start error', {
         error: err instanceof Error ? err.message : String(err),
+        sessionId: sessionId || undefined,
       });
       setError(err instanceof Error ? err.message : 'Unknown error');
       setIsConnecting(false);
       cleanupConnection();
     }
-  }, [user, onSessionStart, onMessage, handleDataChannelMessage, cleanupConnection]);
+  }, [user, onSessionStart, onMessage, handleDataChannelMessage, cleanupConnection, sessionId]);
 
   const endSession = useCallback(() => {
     cleanupConnection();
