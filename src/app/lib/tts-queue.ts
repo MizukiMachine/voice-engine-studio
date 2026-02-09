@@ -6,10 +6,15 @@ export interface TTSQueueItem {
   audioBase64: string;
   text: string;
   metadata: {
+    // POI metadata (for location-based notifications)
     poiName?: string;
     placeId?: string;
     latitude?: number;
     longitude?: number;
+    // Notification metadata (for notification simulator)
+    notificationType?: string;
+    title?: string;
+    appName?: string;
   };
   createdAt: number;
   expiresAt: number;
