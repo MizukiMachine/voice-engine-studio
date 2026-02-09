@@ -73,7 +73,7 @@ export default function VoiceInterface({
       } catch (err) {
         logger.error('TTS audio poll error', { error: String(err) });
       }
-    }, 2000); // Poll every 2 seconds
+    }, 1000); // Poll every 1 second
 
     return () => clearInterval(pollInterval);
   }, [isActive, user, onMessage, ttsPlayer]);
