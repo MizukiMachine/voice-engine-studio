@@ -38,6 +38,69 @@ export default function VoiceInterface({
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
 
+  // Polling for pending messages (Issue #42)
+  useEffect(() => {
+    if (!isActive || !user) return;
+
+    const pollInterval = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/cockpit/pending-messages?userId=${user.id}`);
+        if (!res.ok) return;
+
+        const data = await res.json();
+        const messages = data.messages || [];
+
+        if (messages.length > 0 && dcRef.current) {
+          // Inject each pending message into the session
+          for (const msg of messages) {
+            const notificationMessage =
+              msg.type === 'notification'
+                ? `${msg.data.appName || 'アプリ'}から通知です。${msg.data.title || ''} ${msg.data.content}`
+                : msg.type === 'location' && msg.data.poi
+                  ? `近くに${msg.data.poi.name}があります。${msg.data.poi.description}`
+                  : null;
+
+            if (notificationMessage) {
+              // Inject into OpenAI Realtime session via data channel
+              dcRef.current.send(
+                JSON.stringify({
+                  type: 'conversation.item.create',
+                  item: {
+                    type: 'message',
+                    role: 'system',
+                    content: {
+                      type: 'input_text',
+                      text: notificationMessage,
+                    },
+                  },
+                })
+              );
+
+              // Trigger response
+              dcRef.current.send(JSON.stringify({ type: 'response.create' }));
+
+              onMessage({
+                id: `injected-${msg.id}`,
+                role: 'system',
+                content: notificationMessage,
+                timestamp: new Date(),
+              });
+            }
+          }
+
+          // Clear processed messages
+          await fetch(`/api/cockpit/pending-messages?userId=${user.id}`, {
+            method: 'DELETE',
+          });
+        }
+      } catch (err) {
+        logger.error('Pending messages poll error', { error: String(err) });
+      }
+    }, 2000); // Poll every 2 seconds
+
+    return () => clearInterval(pollInterval);
+  }, [isActive, user, onMessage]);
+
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const dcRef = useRef<RTCDataChannel | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -320,18 +383,19 @@ export default function VoiceInterface({
       onMessage({
         id: `sys-${Date.now()}`,
         role: 'system',
-        content: `Session started for ${user.name} (WebRTC)`,
+        content: `Session started for ${user.name} (WebRTC) [${sid}]`,
         timestamp: new Date(),
       });
     } catch (err) {
       logger.error('Session start error', {
         error: err instanceof Error ? err.message : String(err),
+        sessionId: sessionId || undefined,
       });
       setError(err instanceof Error ? err.message : 'Unknown error');
       setIsConnecting(false);
       cleanupConnection();
     }
-  }, [user, onSessionStart, onMessage, handleDataChannelMessage, cleanupConnection]);
+  }, [user, onSessionStart, onMessage, handleDataChannelMessage, cleanupConnection, sessionId]);
 
   const endSession = useCallback(() => {
     cleanupConnection();

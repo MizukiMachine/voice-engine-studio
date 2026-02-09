@@ -1,6 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
 import { logRequestError } from '@/app/lib/logger';
+import {
+  getUserSettings,
+} from '@/app/lib/supabase';
+import {
+  cleanNotificationText,
+  truncateAtWordBoundary,
+  buildTTSText,
+} from '@/app/lib/text-processing';
+import {
+  generateNotificationTTS,
+} from '@/app/lib/tts';
+import type { NotificationSimulatorResponse } from '@/app/types/index';
 
 /**
  * Notification types for simulation
@@ -9,23 +21,28 @@ type NotificationType = 'message' | 'calendar' | 'reminder' | 'alert' | 'custom'
 
 /**
  * POST /api/simulate/notification
- * Simulate a notification and store context for active session
+ * Simulate a notification with TTS generation
  *
- * TODO: Phase 3 - Inject notification context into OpenAI Realtime session via data channel
+ * Issue: #37 - Notification Simulator API Enhancement
+ *
+ * Features:
+ * - User settings support (TTS enabled/disabled, max length, title/body inclusion)
+ * - Text cleaning (emoji, URL removal, whitespace compression)
+ * - TTS generation using OpenAI TTS API
+ * - Proper response format with skip handling
  */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { sessionId, type, title, content, appName } = body;
+    const {
+      userId,
+      type,
+      title,
+      content,
+      appName
+    } = body;
 
     // Validate request
-    if (!sessionId) {
-      return NextResponse.json(
-        createErrorResponse(ErrorCodes.INVALID_REQUEST, 'sessionId is required'),
-        { status: 400 }
-      );
-    }
-
     if (!content) {
       return NextResponse.json(
         createErrorResponse(ErrorCodes.INVALID_REQUEST, 'content is required'),
@@ -33,56 +50,99 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Build notification message based on type
     const notificationType: NotificationType = type || 'custom';
-    let message = `[システム通知] `;
 
-    switch (notificationType) {
-      case 'message':
-        message += `新しいメッセージが届きました。`;
-        if (appName) message += `\nアプリ: ${appName}`;
-        if (title) message += `\n送信者: ${title}`;
-        message += `\n内容: ${content}`;
-        break;
-
-      case 'calendar':
-        message += `カレンダーのリマインダーです。`;
-        if (title) message += `\n予定: ${title}`;
-        message += `\n詳細: ${content}`;
-        break;
-
-      case 'reminder':
-        message += `リマインダーです。`;
-        if (title) message += `\nタイトル: ${title}`;
-        message += `\n内容: ${content}`;
-        break;
-
-      case 'alert':
-        message += `重要な通知です。`;
-        if (title) message += `\nタイトル: ${title}`;
-        message += `\n内容: ${content}`;
-        break;
-
-      default:
-        if (title) message += `${title}: `;
-        message += content;
+    // Get user settings if userId provided
+    let userSettings;
+    if (userId) {
+      try {
+        userSettings = await getUserSettings(userId);
+      } catch (error) {
+        // Fail-open: continue with defaults if settings fetch fails
+        console.error('Failed to fetch user settings, using defaults:', error);
+      }
     }
 
-    message += `\nユーザーにこの通知を自然に伝えてください。`;
+    // Use user settings or defaults
+    const ttsEnabled = userSettings?.notification.enabled ?? true;
+    const maxLength = userSettings?.notification.maxLength ?? 200;
+    const includeTitle = userSettings?.notification.includeTitle ?? true;
+    const includeBody = userSettings?.notification.includeBody ?? true;
 
-    // TODO: Phase 3 - Send context to active OpenAI Realtime session
-    // For now, return the constructed message for debugging
-    return NextResponse.json({
+    // Check if TTS is disabled
+    if (!ttsEnabled) {
+      const response: NotificationSimulatorResponse = {
+        success: true,
+        skipped: true,
+        reason: 'Notification TTS is disabled',
+        notification: {
+          type: notificationType,
+          title,
+          content,
+          appName,
+        },
+      };
+      return NextResponse.json(response);
+    }
+
+    // Clean the notification text
+    const cleanedContent = cleanNotificationText(content);
+
+    // Build TTS text based on user settings
+    let ttsText = buildTTSText(
+      notificationType,
+      appName,
+      title,
+      cleanedContent,
+      includeTitle,
+      includeBody
+    );
+
+    // Apply max length limit (with word boundary truncation)
+    if (ttsText.length > maxLength) {
+      ttsText = truncateAtWordBoundary(ttsText, maxLength);
+    }
+
+    // Generate TTS audio
+    let audioBase64: string | undefined;
+    try {
+      audioBase64 = await generateNotificationTTS(ttsText);
+    } catch (ttsError) {
+      logRequestError('/api/simulate/notification', 'TTS', ttsError instanceof Error ? ttsError : { message: String(ttsError) });
+
+      // Return error response but still indicate success
+      return NextResponse.json({
+        success: true,
+        skipped: false,
+        notification: {
+          type: notificationType,
+          title,
+          content: cleanedContent,
+          appName,
+        },
+        tts: {
+          text: ttsText,
+          error: 'Failed to generate TTS audio',
+        },
+      });
+    }
+
+    const response: NotificationSimulatorResponse = {
       success: true,
-      message: 'Notification context prepared',
+      skipped: false,
       notification: {
         type: notificationType,
         title,
-        content,
+        content: cleanedContent,
         appName,
       },
-      contextMessage: message,
-    });
+      tts: {
+        text: ttsText,
+        audio: audioBase64,
+      },
+    };
+
+    return NextResponse.json(response);
   } catch (error) {
     logRequestError('/api/simulate/notification', 'POST', error instanceof Error ? error : { message: String(error) });
 

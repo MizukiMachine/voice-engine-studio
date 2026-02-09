@@ -36,7 +36,7 @@ export default function CockpitPanel({ onUserSelect, selectedUserId }: CockpitPa
   }, [fetchUsers]);
 
   // Auto-create default test user if no users exist
-  const createDefaultUser = async () => {
+  const createDefaultUser = useCallback(async () => {
     try {
       const res = await fetch('/api/cockpit/enroll', {
         method: 'POST',
@@ -49,14 +49,14 @@ export default function CockpitPanel({ onUserSelect, selectedUserId }: CockpitPa
     } catch (err) {
       console.error('Failed to create default user:', err);
     }
-  };
+  }, [fetchUsers]);
 
   // Create default user when component mounts and no users exist
   useEffect(() => {
     if (!loading && users.length === 0) {
       createDefaultUser();
     }
-  }, [loading, users.length]);
+  }, [loading, users.length, createDefaultUser]);
 
   const handleEnroll = async (e: React.FormEvent) => {
     e.preventDefault();

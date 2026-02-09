@@ -286,3 +286,331 @@ export async function saveUserMemory(
   }
   return data;
 }
+
+// ============================================================
+// Notification & Location Settings
+// Issue: #35, #36 - Database Schema for Notification & Location Features
+// ============================================================
+
+/**
+ * Notification TTS Settings
+ */
+export interface NotificationTTSSettings {
+  enabled: boolean;
+  maxLength: number;
+  includeTitle: boolean;
+  includeBody: boolean;
+}
+
+/**
+ * Location Settings
+ */
+export interface LocationSettings {
+  coolTime: number;
+  searchRadius: number;
+}
+
+/**
+ * User Settings (Notification + Location)
+ */
+export interface UserSettings {
+  notification: NotificationTTSSettings;
+  location: LocationSettings;
+}
+
+/**
+ * Extended UserProfile with notification and location settings
+ */
+export interface UserProfileWithSettings extends UserProfile {
+  notification_tts_enabled?: boolean;
+  notification_tts_max_length?: number;
+  notification_tts_include_title?: boolean;
+  notification_tts_include_body?: boolean;
+  location_cool_time?: number;
+  location_search_radius?: number;
+}
+
+/**
+ * Get user notification TTS settings
+ * Returns default values if not set
+ */
+export async function getUserNotificationSettings(
+  userId: string
+): Promise<NotificationTTSSettings> {
+  const client = getSupabaseAdmin();
+  const { data, error } = await client
+    .from('user_profiles')
+    .select(
+      'notification_tts_enabled, notification_tts_max_length, notification_tts_include_title, notification_tts_include_body'
+    )
+    .eq('id', userId)
+    .single();
+
+  if (error) {
+    // Return defaults on error (fail-open for better UX)
+    return {
+      enabled: true,
+      maxLength: 200,
+      includeTitle: true,
+      includeBody: true,
+    };
+  }
+
+  return {
+    enabled: data.notification_tts_enabled ?? true,
+    maxLength: data.notification_tts_max_length ?? 200,
+    includeTitle: data.notification_tts_include_title ?? true,
+    includeBody: data.notification_tts_include_body ?? true,
+  };
+}
+
+/**
+ * Get user location settings
+ * Returns default values if not set
+ */
+export async function getUserLocationSettings(
+  userId: string
+): Promise<LocationSettings> {
+  const client = getSupabaseAdmin();
+  const { data, error } = await client
+    .from('user_profiles')
+    .select('location_cool_time, location_search_radius')
+    .eq('id', userId)
+    .single();
+
+  if (error) {
+    // Return defaults on error (fail-open for better UX)
+    return {
+      coolTime: 1800000, // 30 minutes
+      searchRadius: 100, // 100 meters
+    };
+  }
+
+  return {
+    coolTime: data.location_cool_time ?? 1800000,
+    searchRadius: data.location_search_radius ?? 100,
+  };
+}
+
+/**
+ * Get all user settings (notification + location)
+ */
+export async function getUserSettings(userId: string): Promise<UserSettings> {
+  const [notification, location] = await Promise.all([
+    getUserNotificationSettings(userId),
+    getUserLocationSettings(userId),
+  ]);
+
+  return { notification, location };
+}
+
+/**
+ * Update user notification TTS settings
+ */
+export async function updateUserNotificationSettings(
+  userId: string,
+  settings: Partial<NotificationTTSSettings>
+): Promise<void> {
+  const client = getSupabaseAdmin();
+
+  const updateData: Record<string, boolean | number> = {};
+  if (settings.enabled !== undefined) {
+    updateData.notification_tts_enabled = settings.enabled;
+  }
+  if (settings.maxLength !== undefined) {
+    updateData.notification_tts_max_length = settings.maxLength;
+  }
+  if (settings.includeTitle !== undefined) {
+    updateData.notification_tts_include_title = settings.includeTitle;
+  }
+  if (settings.includeBody !== undefined) {
+    updateData.notification_tts_include_body = settings.includeBody;
+  }
+
+  if (Object.keys(updateData).length === 0) {
+    return; // Nothing to update
+  }
+
+  const { error } = await client
+    .from('user_profiles')
+    .update(updateData)
+    .eq('id', userId);
+
+  if (error) {
+    throw error;
+  }
+}
+
+/**
+ * Update user location settings
+ */
+export async function updateUserLocationSettings(
+  userId: string,
+  settings: Partial<LocationSettings>
+): Promise<void> {
+  const client = getSupabaseAdmin();
+
+  const updateData: Record<string, number> = {};
+  if (settings.coolTime !== undefined) {
+    updateData.location_cool_time = settings.coolTime;
+  }
+  if (settings.searchRadius !== undefined) {
+    updateData.location_search_radius = settings.searchRadius;
+  }
+
+  if (Object.keys(updateData).length === 0) {
+    return; // Nothing to update
+  }
+
+  const { error } = await client
+    .from('user_profiles')
+    .update(updateData)
+    .eq('id', userId);
+
+  if (error) {
+    throw error;
+  }
+}
+
+/**
+ * Update all user settings
+ */
+export async function updateUserSettings(
+  userId: string,
+  settings: Partial<UserSettings>
+): Promise<void> {
+  const updates: Promise<void>[] = [];
+
+  if (settings.notification) {
+    updates.push(updateUserNotificationSettings(userId, settings.notification));
+  }
+
+  if (settings.location) {
+    updates.push(updateUserLocationSettings(userId, settings.location));
+  }
+
+  await Promise.all(updates);
+}
+
+// ============================================================
+// POI Notification History
+// Issue: #35 - Database Schema for Notification & Location Features
+// ============================================================
+
+/**
+ * POI Notification History
+ */
+export interface POINotificationHistory {
+  id: string;
+  user_id: string;
+  poi_id: string;
+  poi_name: string;
+  notified_at: string;
+  latitude: number;
+  longitude: number;
+}
+
+/**
+ * Check if POI is in cool-time period
+ * Returns cool-time status and remaining time if applicable
+ */
+export async function checkPOICoolTime(
+  userId: string,
+  poiId: string,
+  coolTimeMs: number
+): Promise<{
+  inCoolTime: boolean;
+  remainingTime?: number;
+  lastNotification?: POINotificationHistory;
+}> {
+  const client = getSupabaseAdmin();
+
+  // Get the most recent notification for this POI
+  const { data, error } = await client
+    .from('user_poi_notifications')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('poi_id', poiId)
+    .order('notified_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    // Fail-open: allow notification if check fails
+    return { inCoolTime: false };
+  }
+
+  if (!data) {
+    // No previous notification
+    return { inCoolTime: false };
+  }
+
+  // Check if still in cool-time
+  const now = Date.now();
+  const notifiedAt = new Date(data.notified_at).getTime();
+  const timeSinceNotification = now - notifiedAt;
+
+  if (timeSinceNotification < coolTimeMs) {
+    return {
+      inCoolTime: true,
+      remainingTime: coolTimeMs - timeSinceNotification,
+      lastNotification: data,
+    };
+  }
+
+  return { inCoolTime: false };
+}
+
+/**
+ * Record a POI notification in history
+ */
+export async function recordPOINotification(
+  userId: string,
+  poiId: string,
+  poiName: string,
+  latitude: number,
+  longitude: number
+): Promise<POINotificationHistory> {
+  const client = getSupabaseAdmin();
+
+  const { data, error } = await client
+    .from('user_poi_notifications')
+    .insert({
+      user_id: userId,
+      poi_id: poiId,
+      poi_name: poiName,
+      latitude,
+      longitude,
+    })
+    .select()
+    .single();
+
+  if (error) {
+    throw error;
+  }
+
+  return data;
+}
+
+/**
+ * Get recent POI notification history for a user
+ */
+export async function getPOINotificationHistory(
+  userId: string,
+  limit = 50
+): Promise<POINotificationHistory[]> {
+  const client = getSupabaseAdmin();
+
+  const { data, error } = await client
+    .from('user_poi_notifications')
+    .select('*')
+    .eq('user_id', userId)
+    .order('notified_at', { ascending: false })
+    .limit(limit);
+
+  if (error) {
+    throw error;
+  }
+
+  return data || [];
+}

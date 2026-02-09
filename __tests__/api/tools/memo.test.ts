@@ -12,30 +12,36 @@ import {
 
 // Mock Supabase
 jest.mock('@/app/lib/supabase', () => ({
-  saveUserMemory: jest.fn(),
+  upsertMemorySlot: jest.fn(),
   isSupabaseConfigured: jest.fn(),
+  getUserMemorySlots: jest.fn(),
 }));
 
-import { saveUserMemory, isSupabaseConfigured } from '@/app/lib/supabase';
+import { upsertMemorySlot, isSupabaseConfigured, getUserMemorySlots } from '@/app/lib/supabase';
 
-const mockSaveUserMemory = saveUserMemory as jest.Mock;
+const mockGetUserMemorySlots = getUserMemorySlots as jest.Mock;
+const mockUpsertMemorySlot = upsertMemorySlot as jest.Mock;
 const mockIsSupabaseConfigured = isSupabaseConfigured as jest.Mock;
 
 describe('POST /api/tools/memo', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockIsSupabaseConfigured.mockReturnValue(true);
+    // Mock getUserMemorySlots to return empty slots by default
+    mockGetUserMemorySlots.mockResolvedValue([
+      { slot_number: 1, content: '', updated_at: '' },
+      { slot_number: 2, content: '', updated_at: '' },
+    ]);
+    // Mock upsertMemorySlot
+    mockUpsertMemorySlot.mockResolvedValue({
+      slot_number: 1,
+      content: 'Test memo content',
+      updated_at: '2024-01-23T12:00:00Z',
+    });
   });
 
   describe('Success cases', () => {
     it('should save memo for valid request', async () => {
-      mockSaveUserMemory.mockResolvedValue({
-        id: 'memo-123',
-        user_id: 'user-123',
-        fact: 'Test memo content',
-        source: 'explicit',
-      });
-
       const body = createVapiToolRequest('call-123', 'memo_action', {
         content: 'Test memo content',
         userId: 'user-123',
@@ -48,18 +54,23 @@ describe('POST /api/tools/memo', () => {
       expect(response.status).toBe(200);
       expect(parsed?.result).toMatchObject({
         success: true,
-        memoryId: 'memo-123',
+        slotNumber: 1,
+        content: 'Test memo content',
       });
-      expect(mockSaveUserMemory).toHaveBeenCalledWith('user-123', 'Test memo content', 'explicit');
+      expect(mockUpsertMemorySlot).toHaveBeenCalledWith('user-123', 1, 'Test memo content');
     });
 
     it('should get userId from call metadata if not in arguments', async () => {
-      mockSaveUserMemory.mockResolvedValue({
-        id: 'memo-456',
-        user_id: 'metadata-user',
-        fact: 'Content',
-        source: 'explicit',
+      mockUpsertMemorySlot.mockResolvedValue({
+        slot_number: 1,
+        content: 'Content from metadata user',
+        updated_at: '2024-01-23T12:00:00Z',
       });
+      // Mock getUserMemorySlots to return slots
+      mockGetUserMemorySlots.mockResolvedValue([
+        { slot_number: 1, content: '', updated_at: '' },
+        { slot_number: 2, content: '', updated_at: '' },
+      ]);
 
       const body = {
         message: {
@@ -88,7 +99,7 @@ describe('POST /api/tools/memo', () => {
 
       expect(response.status).toBe(200);
       expect(parsed?.result).toMatchObject({ success: true });
-      expect(mockSaveUserMemory).toHaveBeenCalledWith('metadata-user', expect.any(String), 'explicit');
+      expect(mockUpsertMemorySlot).toHaveBeenCalledWith('metadata-user', 1, 'Content from metadata user');
     });
   });
 
@@ -98,7 +109,7 @@ describe('POST /api/tools/memo', () => {
 
       const request = createMockRequest('POST', body);
       const response = await POST(request);
-      const responseBody = await parseResponse<{ error: { code: string } }>(response);
+      const responseBody = await parseResponse<{ error: { code: string; message: string } }>(response);
 
       expect(response.status).toBe(400);
       assertErrorResponse(responseBody, 'INVALID_REQUEST');
@@ -148,7 +159,7 @@ describe('POST /api/tools/memo', () => {
 
       const request = createMockRequest('POST', body);
       const response = await POST(request);
-      const responseBody = await parseResponse<{ error: { code: string } }>(response);
+      const responseBody = await parseResponse<{ error: { code: string; message: string } }>(response);
 
       expect(response.status).toBe(500);
       assertErrorResponse(responseBody, 'SUPABASE_ERROR');
@@ -157,7 +168,7 @@ describe('POST /api/tools/memo', () => {
 
   describe('Service errors', () => {
     it('should return 500 when database insert fails', async () => {
-      mockSaveUserMemory.mockRejectedValue(new Error('Database error'));
+      mockUpsertMemorySlot.mockRejectedValue(new Error('Database error'));
 
       const body = createVapiToolRequest('call-123', 'memo_action', {
         content: 'Test content',
@@ -166,7 +177,7 @@ describe('POST /api/tools/memo', () => {
 
       const request = createMockRequest('POST', body);
       const response = await POST(request);
-      const responseBody = await parseResponse<{ error: { code: string } }>(response);
+      const responseBody = await parseResponse<{ error: { code: string; message: string } }>(response);
 
       expect(response.status).toBe(500);
       assertErrorResponse(responseBody, 'INTERNAL_ERROR');

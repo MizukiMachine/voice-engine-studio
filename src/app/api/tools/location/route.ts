@@ -2,6 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
 import { isValidCoordinates } from '@/app/lib/validation';
 import { logRequestError } from '@/app/lib/logger';
+import {
+  getUserLocationSettings,
+  checkPOICoolTime,
+  recordPOINotification,
+} from '@/app/lib/supabase';
+import {
+  generatePOIDescriptionTTS,
+} from '@/app/lib/tts';
+import type { POI, POIWithDescription } from '@/app/types/index';
 
 const GEOCODING_API_URL = 'https://maps.googleapis.com/maps/api/geocode/json';
 const PLACES_API_URL = 'https://maps.googleapis.com/maps/api/place/nearbysearch/json';
@@ -26,7 +35,7 @@ interface LocationToolRequest {
           action: 'reverse_geocode' | 'nearby_places';
           latitude: number;
           longitude: number;
-          // For nearby_places
+          userId?: string;
           type?: string;
           radius?: number;
         };
@@ -44,7 +53,8 @@ interface GeocodeResult {
   }>;
 }
 
-interface PlaceResult {
+interface GooglePlaceResult {
+  place_id: string;
   name: string;
   vicinity: string;
   types: string[];
@@ -53,8 +63,62 @@ interface PlaceResult {
 }
 
 /**
+ * Generate POI description
+ * Creates a one-sentence description within 50 characters
+ */
+function generatePOIDescription(poi: POI): string {
+  const typeMap: Record<string, string> = {
+    'establishment': '施設',
+    'point_of_interest': '見どころ',
+    'store': 'お店',
+    'restaurant': 'レストラン',
+    'cafe': 'カフェ',
+    'food': '飲食店',
+    'tourist_attraction': '観光スポット',
+    'museum': '博物館',
+    'park': '公園',
+    'train_station': '駅',
+    'transit_station': '駅',
+    'subway_station': '地下鉄駅',
+    'bus_station': 'バス停',
+    'airport': '空港',
+    'lodging': '宿泊施設',
+    'hotel': 'ホテル',
+    'bank': '銀行',
+    'atm': 'ATM',
+    'hospital': '病院',
+    'pharmacy': '薬局',
+    'convenience_store': 'コンビニ',
+    'supermarket': 'スーパー',
+    'shopping_mall': 'ショッピングモール',
+  };
+
+  // Get the first matching type
+  const type = poi.types?.find((t) => typeMap[t]);
+  const typeLabel = type ? typeMap[type] : '場所';
+
+  // Generate description: "近くに{name}という{type}があります。"
+  let description = `近くに${poi.name}という${typeLabel}があります。`;
+
+  // Limit to 50 characters
+  if (description.length > 50) {
+    description = description.substring(0, 47) + '。';
+  }
+
+  return description;
+}
+
+/**
  * POST /api/tools/location
  * VAPI Server Tool: Get location information from coordinates
+ *
+ * Issue: #40 - Tools Location API Enhancement
+ *
+ * Features:
+ * - userId parameter support for cool-time management
+ * - POI cool-time check
+ * - Notification history recording
+ * - POI description and TTS generation
  */
 export async function POST(request: NextRequest) {
   try {
@@ -70,7 +134,7 @@ export async function POST(request: NextRequest) {
     }
 
     const args = toolCall.function.arguments;
-    const { action, latitude, longitude } = args;
+    const { action, latitude, longitude, userId } = args;
 
     // Validate coordinates
     const coordsValidation = isValidCoordinates(latitude, longitude);
@@ -142,7 +206,19 @@ export async function POST(request: NextRequest) {
 
       case 'nearby_places': {
         const type = args.type || 'point_of_interest';
-        const radius = args.radius || 500;
+        let radius = args.radius || 500;
+
+        // Get user settings if userId provided
+        let coolTime = 1800000; // default 30 minutes
+        if (userId) {
+          try {
+            const locationSettings = await getUserLocationSettings(userId);
+            radius = locationSettings.searchRadius;
+            coolTime = locationSettings.coolTime;
+          } catch (error) {
+            console.error('Failed to fetch user location settings, using defaults:', error);
+          }
+        }
 
         const response = await fetch(
           `${PLACES_API_URL}?location=${latitude},${longitude}&radius=${radius}&type=${type}&language=ja&key=${apiKey}`
@@ -162,17 +238,84 @@ export async function POST(request: NextRequest) {
           break;
         }
 
-        const places = (data.results || []).slice(0, 5).map((place: PlaceResult) => ({
+        const places = (data.results || []).slice(0, 5).map((place: GooglePlaceResult): POI => ({
+          place_id: place.place_id,
           name: place.name,
           address: place.vicinity,
-          types: place.types?.slice(0, 3),
+          types: (place.types || []).slice(0, 3),
           rating: place.rating,
           reviewCount: place.user_ratings_total,
         }));
 
+        // If no places found
+        if (places.length === 0) {
+          result = {
+            success: true,
+            places: [],
+            count: 0,
+            searchRadius: radius,
+          };
+          break;
+        }
+
+        // Get the first (closest) POI
+        const firstPOI = places[0];
+
+        // Check cool-time if userId provided
+        if (userId) {
+          const coolTimeCheck = await checkPOICoolTime(userId, firstPOI.place_id, coolTime);
+
+          if (coolTimeCheck.inCoolTime) {
+            result = {
+              success: true,
+              skipped: true,
+              remainingTime: coolTimeCheck.remainingTime,
+              lastNotification: coolTimeCheck.lastNotification ? {
+                poi_name: coolTimeCheck.lastNotification.poi_name,
+                notified_at: coolTimeCheck.lastNotification.notified_at,
+              } : undefined,
+              places,
+              count: places.length,
+              searchRadius: radius,
+            };
+            break;
+          }
+        }
+
+        // Generate POI description
+        const description = generatePOIDescription(firstPOI);
+
+        // Generate TTS audio
+        let audioBase64: string | undefined;
+        try {
+          audioBase64 = await generatePOIDescriptionTTS(description);
+        } catch (ttsError) {
+          logRequestError('/api/tools/location', 'TTS', ttsError instanceof Error ? ttsError : { message: String(ttsError) });
+          // Continue without TTS
+        }
+
+        // Record notification if userId provided
+        if (userId) {
+          try {
+            await recordPOINotification(userId, firstPOI.place_id, firstPOI.name, latitude, longitude);
+          } catch (error) {
+            console.error('Failed to record POI notification:', error);
+            // Continue without failing the request
+          }
+        }
+
+        // Build POI with description
+        const poiWithDescription: POIWithDescription = {
+          ...firstPOI,
+          description,
+          audio: audioBase64,
+        };
+
         result = {
           success: true,
+          skipped: false,
           places,
+          poi: poiWithDescription,
           count: places.length,
           searchRadius: radius,
         };

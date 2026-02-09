@@ -5,10 +5,11 @@ import { LocationData, NotificationData } from '@/app/types';
 
 interface SimulatorPanelProps {
   sessionId: string | null;
+  userId: string | null;
   disabled: boolean;
 }
 
-export default function SimulatorPanel({ sessionId, disabled }: SimulatorPanelProps) {
+export default function SimulatorPanel({ sessionId, userId, disabled }: SimulatorPanelProps) {
   const [activeTab, setActiveTab] = useState<'location' | 'notification'>('location');
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<{ success: boolean; message: string } | null>(null);
@@ -35,11 +36,11 @@ export default function SimulatorPanel({ sessionId, disabled }: SimulatorPanelPr
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          sessionId,
+          userId: userId || undefined,
           latitude: parseFloat(latitude),
           longitude: parseFloat(longitude),
           placeName: placeName || undefined,
-        } as LocationData & { sessionId: string }),
+        } as LocationData & { userId?: string }),
       });
 
       const data = await res.json();
@@ -65,12 +66,12 @@ export default function SimulatorPanel({ sessionId, disabled }: SimulatorPanelPr
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          sessionId,
+          userId: userId || undefined,
           type: notifType,
           title: notifTitle || undefined,
           content: notifContent,
           appName: notifAppName || undefined,
-        } as NotificationData & { sessionId: string }),
+        } as NotificationData & { userId?: string }),
       });
 
       const data = await res.json();

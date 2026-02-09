@@ -9,7 +9,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { upsertMemorySlot, getUserMemorySlots, isSupabaseConfigured, UserMemorySlot } from '@/app/lib/supabase';
+import { upsertMemorySlot, getUserMemorySlots, isSupabaseConfigured } from '@/app/lib/supabase';
 import { ErrorCodes, createErrorResponse } from '@/app/lib/errors';
 import { logRequestError } from '@/app/lib/logger';
 
