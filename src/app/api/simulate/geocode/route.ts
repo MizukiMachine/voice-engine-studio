@@ -4,6 +4,9 @@ import { logRequestError } from '@/app/lib/logger';
 
 const GEOCODING_API_URL = 'https://maps.googleapis.com/maps/api/geocode/json';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 /**
  * Check if Google Maps API is configured
  */
@@ -58,7 +61,8 @@ export async function GET(request: NextRequest) {
 
     // Call Google Geocoding API
     const geocodingResponse = await fetch(
-      `${GEOCODING_API_URL}?address=${encodeURIComponent(query)}&language=ja&key=${apiKey}`
+      `${GEOCODING_API_URL}?address=${encodeURIComponent(query)}&language=ja&key=${apiKey}`,
+      { cache: 'no-store' }
     );
 
     if (!geocodingResponse.ok) {

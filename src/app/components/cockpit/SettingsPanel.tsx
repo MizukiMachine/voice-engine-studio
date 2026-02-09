@@ -197,7 +197,11 @@ export default function SettingsPanel({ userId, disabled }: SettingsPanelProps) 
                   min="0"
                   step="1"
                   value={Math.round(settings.location.coolTime / 60000)}
-                  onChange={(e) => updateLocationSetting('coolTime', (parseInt(e.target.value) || 30) * 60000)}
+                  onChange={(e) => {
+                    const minutes = parseInt(e.target.value, 10);
+                    if (Number.isNaN(minutes)) return;
+                    updateLocationSetting('coolTime', Math.max(0, minutes) * 60000);
+                  }}
                   className="w-full rounded border border-zinc-300 px-2 py-1 text-sm dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
                 />
                 <p className="mt-1 text-xs text-zinc-500">同じ場所で通知しない時間（デフォルト: 30分）</p>

@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getTTSAudio, removeTTSAudio } from '@/app/lib/tts-queue';
 
-export const runtime = 'edge';
+// In-memory queue is process-local, so this route must run on the Node.js runtime
+// to share memory with the enqueueing route handlers.
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
