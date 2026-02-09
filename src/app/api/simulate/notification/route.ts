@@ -4,6 +4,7 @@ import { logRequestError } from '@/app/lib/logger';
 import {
   getUserSettings,
 } from '@/app/lib/supabase';
+import { addTTSQueue } from '@/app/lib/tts-queue';
 import {
   cleanNotificationText,
   truncateAtWordBoundary,
@@ -125,6 +126,36 @@ export async function POST(request: NextRequest) {
           error: 'Failed to generate TTS audio',
         },
       });
+    }
+
+    // Add TTS audio to queue (Issue #42 - TTS notification fix)
+    // Uses new server-side TTS approach instead of WebRTC message injection
+    if (userId && audioBase64) {
+      try {
+        const ttsId = `tts-${Date.now()}`;
+        addTTSQueue({
+          id: ttsId,
+          userId: userId,
+          type: 'notification',
+          audioBase64: audioBase64,
+          text: ttsText,
+          metadata: {
+            notificationType: notificationType,
+            title: title,
+            appName: appName,
+          },
+          createdAt: Date.now(),
+          expiresAt: Date.now() + (5 * 60 * 1000), // 5 minutes
+        });
+        console.log('[DEBUG] TTS audio queued:', ttsId, 'for userId:', userId);
+      } catch (error) {
+        console.error('Failed to add TTS to queue:', error);
+        // Continue without failing the request
+      }
+    } else if (userId && !audioBase64) {
+      console.log('[DEBUG] No audio generated, skipping TTS queue');
+    } else {
+      console.log('[DEBUG] No userId provided, skipping TTS queue');
     }
 
     const response: NotificationSimulatorResponse = {
