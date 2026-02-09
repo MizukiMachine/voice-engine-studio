@@ -79,20 +79,25 @@ export default function SimulatorPanel({ sessionId, userId, disabled }: Simulato
 
   const sendLocation = async () => {
     if (!sessionId) return;
+    // New /api/location requires userId (same as iOS production)
+    if (!userId) {
+      setResult({ success: false, message: 'User ID required (select a user first)' });
+      return;
+    }
 
     setSending(true);
     setResult(null);
 
     try {
-      const res = await fetch('/api/simulate/location', {
+      // Use production endpoint /api/location (same as iOS app)
+      const res = await fetch('/api/location', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userId: userId || undefined,
+          userId,
           latitude: parseFloat(latitude),
           longitude: parseFloat(longitude),
-          placeName: placeName || undefined,
-        } as LocationData & { userId?: string }),
+        }),
       });
 
       const data = await res.json();
