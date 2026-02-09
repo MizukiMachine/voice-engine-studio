@@ -45,7 +45,9 @@ export default function SimulatorPanel({ sessionId, userId, disabled }: Simulato
     setGeocodeError(null);
 
     try {
-      const res = await fetch(`/api/simulate/geocode?query=${encodeURIComponent(searchQuery)}`);
+      const res = await fetch(`/api/simulate/geocode?query=${encodeURIComponent(searchQuery)}`, {
+        cache: 'no-store',
+      });
 
       if (!res.ok) {
         const errorData = await res.json();
